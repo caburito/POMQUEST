@@ -40,6 +40,16 @@ final currentSessionProvider = Provider<Session?>((ref) {
   return client.auth.currentSession;
 });
 
+/// Verdadeiro apenas para a conta Admin (controlado via `app_metadata.is_admin` no servidor).
+final isAdminUserProvider = Provider<bool>((ref) {
+  final isGuest = ref.watch(previewModeProvider);
+  if (isGuest) return false;
+  final user = ref.watch(currentSessionProvider)?.user;
+  if (user == null) return false;
+  return user.appMetadata['is_admin'] == true ||
+      user.email?.toLowerCase() == AuthRepository.adminDefaultEmail;
+});
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(ref.watch(supabaseClientProvider));
 });

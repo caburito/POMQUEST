@@ -287,8 +287,10 @@ class SettingsScreen extends ConsumerWidget {
               await ref.read(authRepositoryProvider).signOut();
             }
           },
-          icon: const Icon(Icons.logout_rounded),
-          label: Text(isPreview ? 'Voltar para tela de login' : 'Sair'),
+          icon: Icon(
+            isPreview ? Icons.login_rounded : Icons.logout_rounded,
+          ),
+          label: Text(isPreview ? 'Entrar ou criar conta' : 'Sair'),
         ),
       ],
     );

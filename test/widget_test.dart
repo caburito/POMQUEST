@@ -27,7 +27,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('PomQuest'), findsOneWidget);
-      await tester.tap(find.text('Explorar em modo preview'));
+      await tester.tap(find.text('Continuar sem conta'));
       await tester.pump();
 
       // Fase 1 do ritual: loading calmante com "Um passo de cada vez" e botão Pular

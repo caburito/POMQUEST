@@ -157,7 +157,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           FilledButton(
                             onPressed: () =>
                                 ref.read(previewModeProvider.notifier).enter(),
-                            child: const Text('Explorar em modo preview'),
+                            child: const Text('Continuar sem conta'),
                           ),
                         ],
                       ),
@@ -279,17 +279,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
-                  if (Env.hasSupabase)
-                    TextButton(
+                  if (Env.hasSupabase) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
                       onPressed: _loading
                           ? null
                           : () =>
-                              ref.read(previewModeProvider.notifier).enter(),
-                      child: const Text(
-                        'Explorar em modo preview',
-                        style: TextStyle(color: AppColors.textSecondary),
-                      ),
+                                ref.read(previewModeProvider.notifier).enter(),
+                      icon: const Icon(Icons.person_outline_rounded),
+                      label: const Text('Continuar sem conta'),
                     ),
+                  ],
                 ],
               ),
             ),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config/supabase_provider.dart';
 import '../theme/app_colors.dart';
 
 enum PreviewDeviceMode { web, android }
@@ -31,6 +32,7 @@ class ViewportPreviewFrame extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isAdmin = ref.watch(isAdminUserProvider);
     final outerMedia = MediaQuery.of(context);
     final isRealMobileDevice =
         defaultTargetPlatform == TargetPlatform.android ||
@@ -38,9 +40,9 @@ class ViewportPreviewFrame extends ConsumerWidget {
         outerMedia.size.shortestSide < 600 ||
         outerMedia.size.width < 768;
 
-    // Em celulares reais (Android/iOS) ou telas estreitas, abre 100% nativo sem moldura.
-    // No computador (desktop/notebook), exibe o alternador Versão Web <-> App Android.
-    if (!kIsWeb || isRealMobileDevice) {
+    // Só a conta Admin em computador (desktop/notebook) pode alternar entre Web e App Android.
+    // Demais contas, visitantes sem conta e celulares reais abrem sempre na visão nativa padrão.
+    if (!kIsWeb || !isAdmin || isRealMobileDevice) {
       return child;
     }
 

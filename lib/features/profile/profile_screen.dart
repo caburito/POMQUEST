@@ -14,7 +14,7 @@ class ProfileScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final session = ref.watch(currentSessionProvider);
     final profileAsync = ref.watch(userProfileProvider);
-    final email = session?.user.email ?? 'Modo preview';
+    final email = session?.user.email ?? 'Acesso sem conta (dados locais)';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
