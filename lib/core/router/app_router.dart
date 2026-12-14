@@ -1,0 +1,73 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/login_screen.dart';
+import '../../features/boards/boards_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/settings/settings_screen.dart';
+import '../../features/shell/app_shell.dart';
+import '../../features/today/today_screen.dart';
+import '../config/supabase_provider.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final session = ref.watch(currentSessionProvider);
+  final isPreview = ref.watch(previewModeProvider);
+  final isSignedIn = session != null || isPreview;
+
+  final router = GoRouter(
+    initialLocation: isSignedIn ? '/today' : '/login',
+    redirect: (context, state) {
+      final onLogin = state.matchedLocation == '/login';
+      if (!isSignedIn && !onLogin) return '/login';
+      if (isSignedIn && onLogin) return '/today';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/today',
+                builder: (context, state) => const TodayScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/boards',
+                builder: (context, state) => const BoardsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (context, state) => const ProfileScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (context, state) => const SettingsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  ref.onDispose(router.dispose);
+  return router;
+});
