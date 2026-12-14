@@ -14,13 +14,13 @@ Tudo o que você precisa já está salvo na nuvem:
 2. Inicie uma nova conversa e cole este texto:
 
 ```text
-Quero continuar meu projeto POMQUEST que está no meu GitHub privado: https://github.com/caburito/POMQUEST.
+Quero continuar meu projeto POMQUEST que está no meu GitHub: https://github.com/caburito/POMQUEST.
 
 Por favor:
 1. Verifique se Git, GitHub CLI (gh) e Flutter estão instalados aqui (se faltar algum, instale para mim e me dê o código de login do GitHub).
 2. Clone o repositório caburito/POMQUEST em uma pasta local e rode `flutter pub get`.
-3. Leia `docs/ESPECIFICACAO_MVP.md` e `README.md` para entender o projeto e em qual fase estamos.
-4. Suba o app no navegador para eu ver rodando e me pergunte qual fase vamos continuar.
+3. Leia `docs/ESPECIFICACAO_MVP.md` e `README.md` para ver tudo que já concluímos (Fases 0, 1 e 2 + deploy automático no GitHub Pages).
+4. Suba o app localmente para conferirmos e vamos iniciar a Fase 3 (Pomodoro flutuante contextual + sincronização).
 ```
 
 3. Se o GitHub pedir login, ele vai mostrar um código de 8 letras — basta abrir https://github.com/login/device, colar o código e clicar em **Authorize**.

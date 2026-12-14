@@ -56,11 +56,11 @@ App de tarefas em cards (estilo Trello), **web + Android**, pensado para pessoas
 - Raid: XP do card × `1,5` para cada responsável
 - Nível *n* exige `100 × n` XP para subir. Tudo calculado no servidor (`private.record_xp_event`).
 
-## 6. Roadmap
-- [x] **Fase 0 — Fundação:** Flutter, tema, Supabase + RLS (`private.*`), auth Google/e-mail, shell responsivo.
-- [ ] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo, compartilhamento/convites, realtime.
-- [ ] **Fase 2 — Hoje + ritual:** algoritmo das 3 urgências + animação "Um passo de cada vez".
-- [ ] **Fase 3 — Pomodoro:** FAB contextual, mini timer, sessão sincronizada, notificações.
-- [ ] **Fase 4 — Gestos + XP:** gestos nos cards, XP/níveis, raids, animação de dano de boss.
-- [ ] **Fase 5 — Offline + lembretes:** cache Drift no Android + lembretes de prazo.
-- [ ] **Fase 6 — Polimento:** acessibilidade, testes com usuários e publicação.
+## 6. Roadmap e status atual
+- [x] **Fase 0 — Fundação:** Flutter, tema, Supabase + RLS (`private.*`) + `GRANT`s, auth Google/e-mail/usuário Admin, troca de e-mail e senha na conta, botão "Continuar sem conta", shell responsivo e deploy automático no GitHub Pages (com simulador Web ↔ App Android exclusivo da conta Admin no desktop e abertura 100% nativa em celulares reais).
+- [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo em destaque, compartilhamento/convites e realtime.
+- [x] **Fase 2 — Hoje + ritual:** algoritmo das 3 urgências (atrasadas de ontem → urgência → prazo/horário), ajuste manual e animação "Um passo de cada vez" (com opção de pular e desativar nas configurações).
+- [ ] **Fase 3 — Pomodoro (PRÓXIMA):** FAB contextual (identifica card aberto ou permite escolher tarefa / só iniciar), mini timer flutuante, durações configuráveis (25/5/15, 10/2, etc.), sessão única sincronizada no Supabase, timer no título da aba web e notificação persistente no Android.
+- [ ] **Fase 4 — Gestos + XP:** gestos nos cards (↑+segurar abre, ↓+segurar sync, → concluir com animação abstrata/minimalista de dano de boss + XP subindo, ← atacar o boss iniciando pomodoro), menu de segurar, drag & drop, XP/níveis e raids (`×1,5`).
+- [ ] **Fase 5 — Offline + lembretes:** cache Drift + fila de sync no Android e lembretes antes do horário de entrega.
+- [ ] **Fase 6 — Polimento:** logo definitivo (quando enviado), acessibilidade, testes com usuários e publicação.
