@@ -1,0 +1,408 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
+import 'models/board_models.dart';
+import 'providers/boards_providers.dart';
+
+class CardDetailScreen extends ConsumerStatefulWidget {
+  const CardDetailScreen({
+    required this.boardId,
+    required this.cardId,
+    super.key,
+  });
+
+  final String boardId;
+  final String cardId;
+
+  @override
+  ConsumerState<CardDetailScreen> createState() => _CardDetailScreenState();
+}
+
+class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
+  final _newStepCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _newStepCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addStep(QuestCard card) async {
+    final text = _newStepCtrl.text.trim();
+    if (text.isEmpty) return;
+    _newStepCtrl.clear();
+    await ref
+        .read(boardsRepositoryProvider)
+        .addChecklistItem(cardId: card.id, text: text);
+    ref.invalidate(boardDetailProvider(widget.boardId));
+  }
+
+  Future<void> _showEditTitleDesc(QuestCard card) async {
+    final titleCtrl = TextEditingController(text: card.title);
+    final descCtrl = TextEditingController(text: card.description);
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Editar card'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Título'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descCtrl,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Descrição'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (titleCtrl.text.trim().isEmpty) return;
+              await ref.read(boardsRepositoryProvider).updateCard(
+                cardId: card.id,
+                title: titleCtrl.text.trim(),
+                description: descCtrl.text.trim(),
+              );
+              if (ctx.mounted) Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+
+    titleCtrl.dispose();
+    descCtrl.dispose();
+
+    if (saved == true) {
+      ref.invalidate(boardDetailProvider(widget.boardId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(boardDetailProvider(widget.boardId));
+
+    return detailAsync.when(
+      loading: () => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      error: (err, _) => Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text('Erro: $err')),
+      ),
+      data: (detail) {
+        QuestCard? card;
+        for (final list in detail.lists) {
+          for (final c in list.cards) {
+            if (c.id == widget.cardId) {
+              card = c;
+              break;
+            }
+          }
+        }
+
+        if (card == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const Center(child: Text('Card não encontrado.')),
+          );
+        }
+
+        final currentCard = card;
+        final canEdit = detail.board.canEdit;
+        final text = Theme.of(context).textTheme;
+        final nextStep = currentCard.nextStep;
+
+        return Scaffold(
+          appBar: AppBar(
+            backgroundColor: currentCard.cardColor,
+            foregroundColor: AppColors.textOnCard,
+            title: Text(currentCard.badgeLabel),
+            actions: [
+              if (canEdit) ...[
+                IconButton(
+                  tooltip: 'Editar título/descrição',
+                  onPressed: () => _showEditTitleDesc(currentCard),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Excluir card',
+                  onPressed: () async {
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        backgroundColor: AppColors.surface,
+                        title: const Text('Excluir card?'),
+                        content: const Text('Essa ação não pode ser desfeita.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text('Cancelar'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            child: const Text('Excluir'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm != true) return;
+                    await ref
+                        .read(boardsRepositoryProvider)
+                        .deleteCard(currentCard.id);
+                    ref.invalidate(boardDetailProvider(widget.boardId));
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                  icon: const Icon(Icons.delete_outline_rounded),
+                ),
+              ],
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 112),
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                decoration: BoxDecoration(
+                  color: currentCard.cardColor,
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(AppRadii.sheet),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      currentCard.title,
+                      style: text.headlineMedium?.copyWith(
+                        color: AppColors.textOnCard,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (currentCard.description.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        currentCard.description,
+                        style: text.bodyLarge?.copyWith(
+                          color: AppColors.textOnCard.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (canEdit) ...[
+                      Text(
+                        'Coluna',
+                        style: text.labelLarge?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final list in detail.lists)
+                            ChoiceChip(
+                              label: Text(list.title),
+                              selected: list.id == currentCard.listId,
+                              onSelected: (_) async {
+                                if (list.id == currentCard.listId) return;
+                                await ref
+                                    .read(boardsRepositoryProvider)
+                                    .updateCard(
+                                      cardId: currentCard.id,
+                                      listId: list.id,
+                                      completedAt: list.kind == ListKind.done
+                                          ? DateTime.now()
+                                          : null,
+                                      clearCompletedAt:
+                                          list.kind != ListKind.done,
+                                    );
+                                ref.invalidate(
+                                  boardDetailProvider(widget.boardId),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Urgência',
+                        style: text.labelLarge?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SegmentedButton<CardUrgency>(
+                        segments: [
+                          for (final u in CardUrgency.values)
+                            ButtonSegment(
+                              value: u,
+                              label: Text(u.label),
+                              icon: Icon(u.icon, size: 18),
+                            ),
+                        ],
+                        selected: {currentCard.urgency},
+                        onSelectionChanged: (s) async {
+                          await ref.read(boardsRepositoryProvider).updateCard(
+                            cardId: currentCard.id,
+                            urgency: s.first,
+                          );
+                          ref.invalidate(boardDetailProvider(widget.boardId));
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                    Row(
+                      children: [
+                        Text('Passos (Checklist)', style: text.titleLarge),
+                        const Spacer(),
+                        if (currentCard.checklist.isNotEmpty)
+                          Text(
+                            '${currentCard.completedChecklistCount}/${currentCard.checklist.length}',
+                            style: text.labelLarge?.copyWith(
+                              color: AppColors.xp,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (currentCard.checklist.isEmpty)
+                      Text(
+                        'Quebre essa tarefa em passos bem pequenos para facilitar começar.',
+                        style: text.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    for (final item in currentCard.checklist) ...[
+                      Builder(
+                        builder: (context) {
+                          final isNext = nextStep?.id == item.id;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: isNext
+                                  ? AppColors.surfaceHigh
+                                  : AppColors.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: isNext
+                                  ? Border.all(
+                                      color: AppColors.xp,
+                                      width: 1.5,
+                                    )
+                                  : null,
+                            ),
+                            child: ListTile(
+                              leading: Checkbox(
+                                value: item.done,
+                                onChanged: canEdit
+                                    ? (val) async {
+                                        await ref
+                                            .read(boardsRepositoryProvider)
+                                            .toggleChecklistItem(
+                                              itemId: item.id,
+                                              done: val ?? false,
+                                            );
+                                        ref.invalidate(
+                                          boardDetailProvider(widget.boardId),
+                                        );
+                                      }
+                                    : null,
+                              ),
+                              title: Text(
+                                item.text,
+                                style: TextStyle(
+                                  decoration: item.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: item.done
+                                      ? AppColors.textSecondary
+                                      : AppColors.textPrimary,
+                                  fontWeight: isNext
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                              subtitle: isNext
+                                  ? const Text(
+                                      'Próximo passo',
+                                      style: TextStyle(
+                                        color: AppColors.xp,
+                                        fontSize: 12,
+                                      ),
+                                    )
+                                  : null,
+                              trailing: canEdit
+                                  ? IconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                      ),
+                                      onPressed: () async {
+                                        await ref
+                                            .read(boardsRepositoryProvider)
+                                            .deleteChecklistItem(item.id);
+                                        ref.invalidate(
+                                          boardDetailProvider(widget.boardId),
+                                        );
+                                      },
+                                    )
+                                  : null,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    if (canEdit) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _newStepCtrl,
+                              decoration: const InputDecoration(
+                                hintText: 'Adicionar próximo passo...',
+                              ),
+                              onSubmitted: (_) => _addStep(currentCard),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          IconButton.filled(
+                            tooltip: 'Adicionar passo',
+                            onPressed: () => _addStep(currentCard),
+                            icon: const Icon(Icons.add_rounded),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

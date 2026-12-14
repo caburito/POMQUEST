@@ -7,25 +7,21 @@ Aplicativo de gestão de tempo em cards (estilo Trello) + Pomodoro + gamificaç�
 - **Riverpod** (estado) + **go_router** (rotas)
 - **Supabase** (Auth com Google e e-mail/senha, Postgres com RLS, Realtime)
 
+## Documentação
+- [Especificação do MVP](docs/ESPECIFICACAO_MVP.md)
+- [Guia prático para continuar em casa](docs/GUIA_CONTINUAR_EM_CASA.md)
+
 ## Como rodar
 
-1. Copie `env.example.json` para `env.json` e preencha com as credenciais do seu projeto no [Supabase](https://supabase.com):
-   ```bash
-   cp env.example.json env.json
-   ```
-2. Aplique a migração inicial em `supabase/migrations/20261214000001_init_pomquest.sql` no SQL Editor do Supabase (ou via CLI).
-3. No painel do Supabase (**Authentication → URL Configuration**), adicione o redirect mobile:
-   - `com.pomquest.pomquest://login-callback`
-4. Rode no navegador ou Android:
-   ```bash
-   flutter run -d chrome --dart-define-from-file=env.json
-   ```
-
-> Sem `env.json`, o app abre em **modo preview** para testar o tema e a navegação.
+Como a URL e a *Publishable key* (pública) do Supabase já estão como padrão em `lib/core/config/env.dart`, basta rodar:
+```bash
+flutter pub get
+flutter run -d chrome
+```
 
 ## Roadmap do MVP
 - [x] **Fase 0 — Fundação:** projeto Flutter, tema grafite/cards, schema Supabase + RLS em schema `private`, login Google e e-mail/senha, shell responsivo.
-- [ ] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist, compartilhamento e realtime.
+- [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo, compartilhamento por convite e realtime.
 - [ ] **Fase 2 — Hoje + ritual:** seleção automática das 3 urgências + animação "um passo de cada vez".
 - [ ] **Fase 3 — Pomodoro:** botão flutuante contextual, mini timer, sincronização entre dispositivos e notificações.
 - [ ] **Fase 4 — Gestos + XP:** gestos nos cards, arrastar e soltar, XP/níveis, raids e animação de "dano de boss".

@@ -259,6 +259,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
+                  if (Env.hasSupabase)
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () =>
+                              ref.read(previewModeProvider.notifier).enter(),
+                      child: const Text(
+                        'Explorar em modo preview',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
                 ],
               ),
             ),

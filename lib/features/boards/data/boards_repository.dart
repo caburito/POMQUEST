@@ -1,0 +1,699 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/board_models.dart';
+
+abstract class BoardsRepository {
+  Future<List<Board>> listBoards();
+  Future<Board> createBoard({required String title, bool isPersonal = true});
+  Future<BoardDetailData> loadBoardDetail(String boardId);
+
+  Future<BoardList> createList({
+    required String boardId,
+    required String title,
+  });
+
+  Future<QuestCard> createCard({
+    required String listId,
+    required String title,
+    String description = '',
+    CardUrgency urgency = CardUrgency.medium,
+    DateTime? dueDate,
+    TimeOfDay? dueTime,
+  });
+
+  Future<void> updateCard({
+    required String cardId,
+    String? listId,
+    String? title,
+    String? description,
+    CardUrgency? urgency,
+    DateTime? dueDate,
+    bool clearDueDate = false,
+    TimeOfDay? dueTime,
+    bool clearDueTime = false,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+  });
+
+  Future<void> deleteCard(String cardId);
+
+  Future<ChecklistItem> addChecklistItem({
+    required String cardId,
+    required String text,
+  });
+
+  Future<void> toggleChecklistItem({
+    required String itemId,
+    required bool done,
+  });
+
+  Future<void> deleteChecklistItem(String itemId);
+
+  Future<BoardInvite> createInvite({
+    required String boardId,
+    required String role,
+    String? email,
+  });
+
+  Future<String> acceptInvite(String token);
+}
+
+class SupabaseBoardsRepository implements BoardsRepository {
+  SupabaseBoardsRepository(this._client);
+
+  final SupabaseClient _client;
+
+  String get _uid {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw StateError('Usuário não autenticado');
+    return id;
+  }
+
+  @override
+  Future<List<Board>> listBoards() async {
+    final rows = await _client
+        .from('board_members')
+        .select('role, boards(id, title, owner_id, is_personal)')
+        .eq('user_id', _uid)
+        .order('created_at', ascending: true);
+
+    final result = <Board>[];
+    for (final row in rows) {
+      final boardMap = row['boards'] as Map<String, dynamic>?;
+      if (boardMap == null) continue;
+      result.add(
+        Board.fromJson(
+          boardMap,
+          myRole: (row['role'] as String?) ?? 'viewer',
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<Board> createBoard({
+    required String title,
+    bool isPersonal = true,
+  }) async {
+    final inserted = await _client
+        .from('boards')
+        .insert({
+          'title': title.trim(),
+          'owner_id': _uid,
+          'is_personal': isPersonal,
+        })
+        .select('id, title, owner_id, is_personal')
+        .single();
+
+    return Board.fromJson(inserted, myRole: 'owner');
+  }
+
+  @override
+  Future<BoardDetailData> loadBoardDetail(String boardId) async {
+    final memberRow = await _client
+        .from('board_members')
+        .select('role, boards(id, title, owner_id, is_personal)')
+        .eq('board_id', boardId)
+        .eq('user_id', _uid)
+        .single();
+
+    final board = Board.fromJson(
+      memberRow['boards'] as Map<String, dynamic>,
+      myRole: (memberRow['role'] as String?) ?? 'viewer',
+    );
+
+    final listRows = await _client
+        .from('lists')
+        .select('id, board_id, title, kind, position')
+        .eq('board_id', boardId)
+        .order('position', ascending: true);
+
+    final listIds = listRows.map((r) => r['id'] as String).toList();
+    final cardsByList = <String, List<QuestCard>>{};
+
+    if (listIds.isNotEmpty) {
+      final cardRows = await _client
+          .from('cards')
+          .select(
+            'id, list_id, title, description, urgency, due_date, due_time, '
+            'completed_at, position, checklist_items(id, card_id, text, done, position), '
+            'card_assignees(user_id)',
+          )
+          .inFilter('list_id', listIds)
+          .order('position', ascending: true);
+
+      for (final row in cardRows) {
+        final card = QuestCard.fromJson(row);
+        cardsByList.putIfAbsent(card.listId, () => []).add(card);
+      }
+    }
+
+    final lists = listRows
+        .map(
+          (r) => BoardList.fromJson(
+            r,
+            cards: cardsByList[r['id'] as String] ?? const [],
+          ),
+        )
+        .toList();
+
+    return BoardDetailData(board: board, lists: lists);
+  }
+
+  @override
+  Future<BoardList> createList({
+    required String boardId,
+    required String title,
+  }) async {
+    final existing = await _client
+        .from('lists')
+        .select('position')
+        .eq('board_id', boardId)
+        .order('position', ascending: false)
+        .limit(1);
+
+    final nextPos = existing.isEmpty
+        ? 1000.0
+        : (((existing.first['position'] as num?) ?? 0).toDouble() + 1000.0);
+
+    final row = await _client
+        .from('lists')
+        .insert({
+          'board_id': boardId,
+          'title': title.trim(),
+          'kind': 'custom',
+          'position': nextPos,
+        })
+        .select('id, board_id, title, kind, position')
+        .single();
+
+    return BoardList.fromJson(row);
+  }
+
+  @override
+  Future<QuestCard> createCard({
+    required String listId,
+    required String title,
+    String description = '',
+    CardUrgency urgency = CardUrgency.medium,
+    DateTime? dueDate,
+    TimeOfDay? dueTime,
+  }) async {
+    final existing = await _client
+        .from('cards')
+        .select('position')
+        .eq('list_id', listId)
+        .order('position', ascending: false)
+        .limit(1);
+
+    final nextPos = existing.isEmpty
+        ? 1000.0
+        : (((existing.first['position'] as num?) ?? 0).toDouble() + 1000.0);
+
+    final row = await _client
+        .from('cards')
+        .insert({
+          'list_id': listId,
+          'title': title.trim(),
+          'description': description.trim(),
+          'urgency': urgency.dbValue,
+          'due_date': _formatDate(dueDate),
+          'due_time': _formatTime(dueTime),
+          'position': nextPos,
+          'created_by': _uid,
+        })
+        .select(
+          'id, list_id, title, description, urgency, due_date, due_time, '
+          'completed_at, position',
+        )
+        .single();
+
+    return QuestCard.fromJson(row);
+  }
+
+  @override
+  Future<void> updateCard({
+    required String cardId,
+    String? listId,
+    String? title,
+    String? description,
+    CardUrgency? urgency,
+    DateTime? dueDate,
+    bool clearDueDate = false,
+    TimeOfDay? dueTime,
+    bool clearDueTime = false,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+  }) async {
+    final payload = <String, dynamic>{
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (listId != null) payload['list_id'] = listId;
+    if (title != null) payload['title'] = title.trim();
+    if (description != null) payload['description'] = description.trim();
+    if (urgency != null) payload['urgency'] = urgency.dbValue;
+    if (clearDueDate) {
+      payload['due_date'] = null;
+    } else if (dueDate != null) {
+      payload['due_date'] = _formatDate(dueDate);
+    }
+    if (clearDueTime) {
+      payload['due_time'] = null;
+    } else if (dueTime != null) {
+      payload['due_time'] = _formatTime(dueTime);
+    }
+    if (clearCompletedAt) {
+      payload['completed_at'] = null;
+    } else if (completedAt != null) {
+      payload['completed_at'] = completedAt.toUtc().toIso8601String();
+    }
+
+    await _client.from('cards').update(payload).eq('id', cardId);
+  }
+
+  @override
+  Future<void> deleteCard(String cardId) async {
+    await _client.from('cards').delete().eq('id', cardId);
+  }
+
+  @override
+  Future<ChecklistItem> addChecklistItem({
+    required String cardId,
+    required String text,
+  }) async {
+    final existing = await _client
+        .from('checklist_items')
+        .select('position')
+        .eq('card_id', cardId)
+        .order('position', ascending: false)
+        .limit(1);
+
+    final nextPos = existing.isEmpty
+        ? 1000.0
+        : (((existing.first['position'] as num?) ?? 0).toDouble() + 1000.0);
+
+    final row = await _client
+        .from('checklist_items')
+        .insert({
+          'card_id': cardId,
+          'text': text.trim(),
+          'done': false,
+          'position': nextPos,
+        })
+        .select('id, card_id, text, done, position')
+        .single();
+
+    return ChecklistItem.fromJson(row);
+  }
+
+  @override
+  Future<void> toggleChecklistItem({
+    required String itemId,
+    required bool done,
+  }) async {
+    await _client
+        .from('checklist_items')
+        .update({'done': done})
+        .eq('id', itemId);
+  }
+
+  @override
+  Future<void> deleteChecklistItem(String itemId) async {
+    await _client.from('checklist_items').delete().eq('id', itemId);
+  }
+
+  @override
+  Future<BoardInvite> createInvite({
+    required String boardId,
+    required String role,
+    String? email,
+  }) async {
+    final row = await _client
+        .from('invites')
+        .insert({
+          'board_id': boardId,
+          'role': role,
+          'email': (email != null && email.trim().isNotEmpty)
+              ? email.trim()
+              : null,
+          'created_by': _uid,
+        })
+        .select('id, board_id, token, role, email')
+        .single();
+
+    return BoardInvite.fromJson(row);
+  }
+
+  @override
+  Future<String> acceptInvite(String token) async {
+    final boardId = await _client.rpc(
+      'accept_board_invite',
+      params: {'p_token': token.trim()},
+    );
+    return boardId as String;
+  }
+
+  String? _formatDate(DateTime? d) {
+    if (d == null) return null;
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  String? _formatTime(TimeOfDay? t) {
+    if (t == null) return null;
+    final h = t.hour.toString().padLeft(2, '0');
+    final m = t.minute.toString().padLeft(2, '0');
+    return '$h:$m:00';
+  }
+}
+
+/// Repositório em memória para modo preview e testes de widget.
+class InMemoryBoardsRepository implements BoardsRepository {
+  InMemoryBoardsRepository() {
+    _seed();
+  }
+
+  int _seq = 100;
+  final List<Board> _boards = [];
+  final Map<String, List<BoardList>> _listsByBoard = {};
+
+  String _nextId(String prefix) => '$prefix-${++_seq}';
+
+  void _seed() {
+    const boardId = 'preview-board-1';
+    _boards.add(
+      const Board(
+        id: boardId,
+        title: 'Meu Quadro',
+        ownerId: 'preview-user',
+        isPersonal: true,
+      ),
+    );
+    _listsByBoard[boardId] = [
+      BoardList(
+        id: 'list-todo',
+        boardId: boardId,
+        title: 'A fazer',
+        kind: ListKind.todo,
+        position: 1000,
+        cards: [
+          QuestCard(
+            id: 'card-1',
+            listId: 'list-todo',
+            title: 'Entregar apresentação do projeto',
+            description: 'Revisar slides e testar demo antes das 17h.',
+            urgency: CardUrgency.high,
+            dueDate: DateTime.now(),
+            dueTime: const TimeOfDay(hour: 17, minute: 0),
+            position: 1000,
+            checklist: const [
+              ChecklistItem(
+                id: 'chk-1',
+                cardId: 'card-1',
+                text: 'Exportar gráficos finais',
+                done: true,
+                position: 1000,
+              ),
+              ChecklistItem(
+                id: 'chk-2',
+                cardId: 'card-1',
+                text: 'Revisar os 3 pontos principais em voz alta',
+                done: false,
+                position: 2000,
+              ),
+            ],
+          ),
+          const QuestCard(
+            id: 'card-2',
+            listId: 'list-todo',
+            title: 'Planejar semana com a equipe',
+            description: 'Definir entregas e dividir subtarefas.',
+            urgency: CardUrgency.medium,
+            position: 2000,
+            assigneeIds: ['preview-user', 'mate-2'],
+          ),
+        ],
+      ),
+      const BoardList(
+        id: 'list-doing',
+        boardId: boardId,
+        title: 'Fazendo',
+        kind: ListKind.doing,
+        position: 2000,
+      ),
+      const BoardList(
+        id: 'list-done',
+        boardId: boardId,
+        title: 'Concluído',
+        kind: ListKind.done,
+        position: 3000,
+      ),
+    ];
+  }
+
+  @override
+  Future<List<Board>> listBoards() async => List.unmodifiable(_boards);
+
+  @override
+  Future<Board> createBoard({
+    required String title,
+    bool isPersonal = true,
+  }) async {
+    final id = _nextId('board');
+    final board = Board(
+      id: id,
+      title: title.trim(),
+      ownerId: 'preview-user',
+      isPersonal: isPersonal,
+    );
+    _boards.add(board);
+    _listsByBoard[id] = [
+      BoardList(
+        id: _nextId('list'),
+        boardId: id,
+        title: 'A fazer',
+        kind: ListKind.todo,
+        position: 1000,
+      ),
+      BoardList(
+        id: _nextId('list'),
+        boardId: id,
+        title: 'Fazendo',
+        kind: ListKind.doing,
+        position: 2000,
+      ),
+      BoardList(
+        id: _nextId('list'),
+        boardId: id,
+        title: 'Concluído',
+        kind: ListKind.done,
+        position: 3000,
+      ),
+    ];
+    return board;
+  }
+
+  @override
+  Future<BoardDetailData> loadBoardDetail(String boardId) async {
+    final board = _boards.firstWhere((b) => b.id == boardId);
+    final lists = _listsByBoard[boardId] ?? const [];
+    return BoardDetailData(board: board, lists: List.unmodifiable(lists));
+  }
+
+  @override
+  Future<BoardList> createList({
+    required String boardId,
+    required String title,
+  }) async {
+    final lists = _listsByBoard.putIfAbsent(boardId, () => []);
+    final list = BoardList(
+      id: _nextId('list'),
+      boardId: boardId,
+      title: title.trim(),
+      kind: ListKind.custom,
+      position: (lists.length + 1) * 1000.0,
+    );
+    lists.add(list);
+    return list;
+  }
+
+  @override
+  Future<QuestCard> createCard({
+    required String listId,
+    required String title,
+    String description = '',
+    CardUrgency urgency = CardUrgency.medium,
+    DateTime? dueDate,
+    TimeOfDay? dueTime,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      final idx = lists.indexWhere((l) => l.id == listId);
+      if (idx != -1) {
+        final list = lists[idx];
+        final card = QuestCard(
+          id: _nextId('card'),
+          listId: listId,
+          title: title.trim(),
+          description: description.trim(),
+          urgency: urgency,
+          dueDate: dueDate,
+          dueTime: dueTime,
+          position: (list.cards.length + 1) * 1000.0,
+        );
+        lists[idx] = list.copyWith(cards: [...list.cards, card]);
+        return card;
+      }
+    }
+    throw StateError('Lista não encontrada');
+  }
+
+  @override
+  Future<void> updateCard({
+    required String cardId,
+    String? listId,
+    String? title,
+    String? description,
+    CardUrgency? urgency,
+    DateTime? dueDate,
+    bool clearDueDate = false,
+    TimeOfDay? dueTime,
+    bool clearDueTime = false,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final updated = lists[i].cards[cIdx].copyWith(
+          listId: listId,
+          title: title,
+          description: description,
+          urgency: urgency,
+          dueDate: dueDate,
+          clearDueDate: clearDueDate,
+          dueTime: dueTime,
+          clearDueTime: clearDueTime,
+          completedAt: completedAt,
+          clearCompletedAt: clearCompletedAt,
+        );
+        if (listId != null && listId != lists[i].id) {
+          final oldCards = [...lists[i].cards]..removeAt(cIdx);
+          lists[i] = lists[i].copyWith(cards: oldCards);
+          final targetIdx = lists.indexWhere((l) => l.id == listId);
+          if (targetIdx != -1) {
+            lists[targetIdx] = lists[targetIdx].copyWith(
+              cards: [...lists[targetIdx].cards, updated],
+            );
+          }
+        } else {
+          final nextCards = [...lists[i].cards];
+          nextCards[cIdx] = updated;
+          lists[i] = lists[i].copyWith(cards: nextCards);
+        }
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> deleteCard(String cardId) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final next = lists[i].cards.where((c) => c.id != cardId).toList();
+        if (next.length != lists[i].cards.length) {
+          lists[i] = lists[i].copyWith(cards: next);
+          return;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<ChecklistItem> addChecklistItem({
+    required String cardId,
+    required String text,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final item = ChecklistItem(
+          id: _nextId('chk'),
+          cardId: cardId,
+          text: text.trim(),
+          done: false,
+          position: (card.checklist.length + 1) * 1000.0,
+        );
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(checklist: [...card.checklist, item]);
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return item;
+      }
+    }
+    throw StateError('Card não encontrado');
+  }
+
+  @override
+  Future<void> toggleChecklistItem({
+    required String itemId,
+    required bool done,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        for (var c = 0; c < lists[i].cards.length; c++) {
+          final card = lists[i].cards[c];
+          final idx = card.checklist.indexWhere((it) => it.id == itemId);
+          if (idx == -1) continue;
+          final items = [...card.checklist];
+          items[idx] = items[idx].copyWith(done: done);
+          final nextCards = [...lists[i].cards];
+          nextCards[c] = card.copyWith(checklist: items);
+          lists[i] = lists[i].copyWith(cards: nextCards);
+          return;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<void> deleteChecklistItem(String itemId) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        for (var c = 0; c < lists[i].cards.length; c++) {
+          final card = lists[i].cards[c];
+          final next = card.checklist.where((it) => it.id != itemId).toList();
+          if (next.length != card.checklist.length) {
+            final nextCards = [...lists[i].cards];
+            nextCards[c] = card.copyWith(checklist: next);
+            lists[i] = lists[i].copyWith(cards: nextCards);
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  @override
+  Future<BoardInvite> createInvite({
+    required String boardId,
+    required String role,
+    String? email,
+  }) async {
+    return BoardInvite(
+      id: _nextId('inv'),
+      boardId: boardId,
+      token: 'preview-token-${++_seq}',
+      role: role,
+      email: email,
+    );
+  }
+
+  @override
+  Future<String> acceptInvite(String token) async => _boards.first.id;
+}

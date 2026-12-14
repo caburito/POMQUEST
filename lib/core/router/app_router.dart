@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/login_screen.dart';
+import '../../features/boards/board_detail_screen.dart';
 import '../../features/boards/boards_screen.dart';
+import '../../features/boards/card_detail_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/app_shell.dart';
@@ -44,6 +46,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/boards',
                 builder: (context, state) => const BoardsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':boardId',
+                    builder: (context, state) => BoardDetailScreen(
+                      boardId: state.pathParameters['boardId']!,
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'cards/:cardId',
+                        builder: (context, state) => CardDetailScreen(
+                          boardId: state.pathParameters['boardId']!,
+                          cardId: state.pathParameters['cardId']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

@@ -6,7 +6,11 @@ import 'env.dart';
 
 final supabaseClientProvider = Provider<SupabaseClient?>((ref) {
   if (!Env.hasSupabase) return null;
-  return Supabase.instance.client;
+  try {
+    return Supabase.instance.client;
+  } catch (_) {
+    return null;
+  }
 });
 
 final previewModeProvider = NotifierProvider<PreviewModeNotifier, bool>(

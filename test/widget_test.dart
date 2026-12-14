@@ -8,16 +8,30 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  testWidgets('renderiza tela de login e entra em modo preview', (tester) async {
+  testWidgets('navega do login (preview) para Quadros, abre quadro e card', (
+    tester,
+  ) async {
     await tester.pumpWidget(const ProviderScope(child: PomQuestApp()));
     await tester.pumpAndSettle();
 
     expect(find.text('PomQuest'), findsOneWidget);
-    expect(find.text('Explorar em modo preview'), findsOneWidget);
-
     await tester.tap(find.text('Explorar em modo preview'));
     await tester.pumpAndSettle();
 
     expect(find.text('Um passo de cada vez'), findsOneWidget);
+
+    await tester.tap(find.text('Quadros'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Meu Quadro'), findsOneWidget);
+    await tester.tap(find.text('Meu Quadro'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Entregar apresentação do projeto'), findsOneWidget);
+    await tester.tap(find.text('Entregar apresentação do projeto'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Passos (Checklist)'), findsOneWidget);
+    expect(find.text('Próximo passo'), findsOneWidget);
   });
 }
