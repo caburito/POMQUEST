@@ -5,7 +5,7 @@ import '../../../core/config/supabase_provider.dart';
 import '../data/boards_repository.dart';
 import '../models/board_models.dart';
 
-final _inMemoryBoardsRepoProvider = Provider<InMemoryBoardsRepository>(
+final inMemoryBoardsRepoProvider = Provider<InMemoryBoardsRepository>(
   (ref) => InMemoryBoardsRepository(),
 );
 
@@ -17,7 +17,7 @@ final boardsRepositoryProvider = Provider<BoardsRepository>((ref) {
   if (client != null && session != null && !isPreview) {
     return SupabaseBoardsRepository(client);
   }
-  return ref.watch(_inMemoryBoardsRepoProvider);
+  return ref.watch(inMemoryBoardsRepoProvider);
 });
 
 final boardsListProvider = FutureProvider<List<Board>>((ref) async {

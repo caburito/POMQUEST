@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
 import 'widgets/quest_card_tile.dart';
@@ -212,6 +213,7 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
 
     if (created == true) {
       ref.invalidate(boardDetailProvider(widget.boardId));
+      ref.invalidate(dailyFocusPlanProvider);
     }
   }
 

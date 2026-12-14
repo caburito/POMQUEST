@@ -1,0 +1,113 @@
+import '../../boards/models/board_models.dart';
+
+class TodayTaskItem {
+  const TodayTaskItem({
+    required this.card,
+    required this.boardId,
+    required this.boardTitle,
+    required this.listKind,
+    required this.isPersonalBoard,
+  });
+
+  final QuestCard card;
+  final String boardId;
+  final String boardTitle;
+  final ListKind listKind;
+  final bool isPersonalBoard;
+
+  /// Verdadeiro quando o prazo (data) é anterior ao dia de referência (ex.: tarefa de ontem não concluída).
+  bool isOverdueOn(DateTime today) {
+    final due = card.dueDate;
+    if (due == null) return false;
+    final dueDay = DateTime(due.year, due.month, due.day);
+    final refDay = DateTime(today.year, today.month, today.day);
+    return dueDay.isBefore(refDay);
+  }
+}
+
+class SavedDailyFocus {
+  const SavedDailyFocus({
+    required this.cardIds,
+    required this.customized,
+  });
+
+  final List<String> cardIds;
+  final bool customized;
+}
+
+class DailyFocusPlan {
+  const DailyFocusPlan({
+    required this.today,
+    required this.topThree,
+    required this.remaining,
+    required this.allEligible,
+    required this.customized,
+  });
+
+  final DateTime today;
+  final List<TodayTaskItem> topThree;
+  final List<TodayTaskItem> remaining;
+  final List<TodayTaskItem> allEligible;
+  final bool customized;
+}
+
+class UserProfileSummary {
+  const UserProfileSummary({
+    required this.id,
+    required this.name,
+    required this.xpTotal,
+    required this.level,
+    required this.dailyRitualEnabled,
+    required this.deadlineReminderMin,
+  });
+
+  final String id;
+  final String name;
+  final int xpTotal;
+  final int level;
+  final bool dailyRitualEnabled;
+  final int deadlineReminderMin;
+
+  /// XP acumulado dentro do nível atual e meta para subir ao próximo (`100 * level`).
+  ({int currentInLevel, int neededForNext}) get levelProgress {
+    var lvl = 1;
+    var rem = xpTotal < 0 ? 0 : xpTotal;
+    while (rem >= 100 * lvl) {
+      rem -= 100 * lvl;
+      lvl++;
+    }
+    return (currentInLevel: rem, neededForNext: 100 * lvl);
+  }
+
+  UserProfileSummary copyWith({
+    String? name,
+    int? xpTotal,
+    int? level,
+    bool? dailyRitualEnabled,
+    int? deadlineReminderMin,
+  }) {
+    return UserProfileSummary(
+      id: id,
+      name: name ?? this.name,
+      xpTotal: xpTotal ?? this.xpTotal,
+      level: level ?? this.level,
+      dailyRitualEnabled: dailyRitualEnabled ?? this.dailyRitualEnabled,
+      deadlineReminderMin: deadlineReminderMin ?? this.deadlineReminderMin,
+    );
+  }
+
+  factory UserProfileSummary.fromJson(Map<String, dynamic> json) {
+    final prefs = (json['prefs'] as Map<String, dynamic>?) ?? const {};
+    return UserProfileSummary(
+      id: json['id'] as String,
+      name: (json['name'] as String?)?.trim().isNotEmpty == true
+          ? (json['name'] as String).trim()
+          : 'Aventureiro',
+      xpTotal: (json['xp_total'] as num?)?.toInt() ?? 0,
+      level: (json['level'] as num?)?.toInt() ?? 1,
+      dailyRitualEnabled: (prefs['daily_ritual_enabled'] as bool?) ?? true,
+      deadlineReminderMin:
+          (prefs['deadline_reminder_min'] as num?)?.toInt() ?? 60,
+    );
+  }
+}

@@ -22,7 +22,7 @@ flutter run -d chrome
 ## Roadmap do MVP
 - [x] **Fase 0 — Fundação:** projeto Flutter, tema grafite/cards, schema Supabase + RLS em schema `private`, login Google e e-mail/senha, shell responsivo.
 - [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo, compartilhamento por convite e realtime.
-- [ ] **Fase 2 — Hoje + ritual:** seleção automática das 3 urgências + animação "um passo de cada vez".
+- [x] **Fase 2 — Hoje + ritual:** seleção automática das 3 urgências (atrasadas de ontem → urgência → prazo/horário), ajuste manual e animação "Um passo de cada vez".
 - [ ] **Fase 3 — Pomodoro:** botão flutuante contextual, mini timer, sincronização entre dispositivos e notificações.
 - [ ] **Fase 4 — Gestos + XP:** gestos nos cards, arrastar e soltar, XP/níveis, raids e animação de "dano de boss".
 - [ ] **Fase 5 — Offline + lembretes:** cache local (Drift) no Android + lembretes de entrega.

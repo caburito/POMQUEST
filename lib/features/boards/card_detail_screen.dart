@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
 
@@ -37,6 +38,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
         .read(boardsRepositoryProvider)
         .addChecklistItem(cardId: card.id, text: text);
     ref.invalidate(boardDetailProvider(widget.boardId));
+    ref.invalidate(dailyFocusPlanProvider);
   }
 
   Future<void> _showEditTitleDesc(QuestCard card) async {
@@ -89,6 +91,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
 
     if (saved == true) {
       ref.invalidate(boardDetailProvider(widget.boardId));
+      ref.invalidate(dailyFocusPlanProvider);
     }
   }
 
@@ -165,6 +168,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                         .read(boardsRepositoryProvider)
                         .deleteCard(currentCard.id);
                     ref.invalidate(boardDetailProvider(widget.boardId));
+                    ref.invalidate(dailyFocusPlanProvider);
                     if (context.mounted) Navigator.of(context).pop();
                   },
                   icon: const Icon(Icons.delete_outline_rounded),
@@ -242,6 +246,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                 ref.invalidate(
                                   boardDetailProvider(widget.boardId),
                                 );
+                                ref.invalidate(dailyFocusPlanProvider);
                               },
                             ),
                         ],
@@ -270,6 +275,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                             urgency: s.first,
                           );
                           ref.invalidate(boardDetailProvider(widget.boardId));
+                          ref.invalidate(dailyFocusPlanProvider);
                         },
                       ),
                       const SizedBox(height: 24),
@@ -327,6 +333,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                         ref.invalidate(
                                           boardDetailProvider(widget.boardId),
                                         );
+                                        ref.invalidate(dailyFocusPlanProvider);
                                       }
                                     : null,
                               ),
@@ -366,6 +373,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                         ref.invalidate(
                                           boardDetailProvider(widget.boardId),
                                         );
+                                        ref.invalidate(dailyFocusPlanProvider);
                                       },
                                     )
                                   : null,

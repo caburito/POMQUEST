@@ -385,6 +385,10 @@ class InMemoryBoardsRepository implements BoardsRepository {
 
   void _seed() {
     const boardId = 'preview-board-1';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+
     _boards.add(
       const Board(
         id: boardId,
@@ -402,12 +406,31 @@ class InMemoryBoardsRepository implements BoardsRepository {
         position: 1000,
         cards: [
           QuestCard(
+            id: 'card-overdue',
+            listId: 'list-todo',
+            title: 'Responder e-mail do orientador',
+            description: 'Ficou pendente ontem — leva menos de 10 minutos.',
+            urgency: CardUrgency.medium,
+            dueDate: yesterday,
+            dueTime: const TimeOfDay(hour: 18, minute: 0),
+            position: 500,
+            checklist: const [
+              ChecklistItem(
+                id: 'chk-ov-1',
+                cardId: 'card-overdue',
+                text: 'Anexar rascunho atualizado e enviar',
+                done: false,
+                position: 1000,
+              ),
+            ],
+          ),
+          QuestCard(
             id: 'card-1',
             listId: 'list-todo',
             title: 'Entregar apresentação do projeto',
             description: 'Revisar slides e testar demo antes das 17h.',
             urgency: CardUrgency.high,
-            dueDate: DateTime.now(),
+            dueDate: today,
             dueTime: const TimeOfDay(hour: 17, minute: 0),
             position: 1000,
             checklist: const [
@@ -427,14 +450,24 @@ class InMemoryBoardsRepository implements BoardsRepository {
               ),
             ],
           ),
-          const QuestCard(
+          QuestCard(
             id: 'card-2',
             listId: 'list-todo',
             title: 'Planejar semana com a equipe',
             description: 'Definir entregas e dividir subtarefas.',
             urgency: CardUrgency.medium,
+            dueDate: today,
+            dueTime: const TimeOfDay(hour: 19, minute: 30),
             position: 2000,
-            assigneeIds: ['preview-user', 'mate-2'],
+            assigneeIds: const ['preview-user', 'mate-2'],
+          ),
+          const QuestCard(
+            id: 'card-3',
+            listId: 'list-todo',
+            title: 'Organizar pasta de referências',
+            description: 'Sem pressa — fica recolhida fora das 3 urgências.',
+            urgency: CardUrgency.low,
+            position: 3000,
           ),
         ],
       ),
