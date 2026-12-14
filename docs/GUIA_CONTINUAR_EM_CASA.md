@@ -2,7 +2,7 @@
 
 Tudo o que você precisa já está salvo na nuvem:
 - **Código:** https://github.com/caburito/POMQUEST
-- **Banco de dados (Supabase):** https://supabase.com/dashboard/project/pqmdirdeiachrlyayipg
+- **Preview online (Web + Simulador Android):** https://caburito.github.io/POMQUEST/
 
 > Como a URL e a *Publishable key* (chave pública) do Supabase já estão configuradas como padrão no código, você **não precisa criar `env.json`** para rodar em casa.
 

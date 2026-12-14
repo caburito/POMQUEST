@@ -2,6 +2,8 @@
 
 Aplicativo de gestão de tempo em cards (estilo Trello) + Pomodoro + gamificação minimalista de RPG, feito para pessoas com TDAH (**Web + Android**).
 
+👉 **Preview online (Versão Web + Simulador do App Android):** https://caburito.github.io/POMQUEST/
+
 ## Stack
 - **Flutter** (Web e Android em uma única base de código)
 - **Riverpod** (estado) + **go_router** (rotas)
