@@ -1,11 +1,11 @@
 {
-    "name": "pomquest",
-    "short_name": "pomquest",
+    "name": "POMQUEST",
+    "short_name": "POMQUEST",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "POMQUEST - tarefas em cards e pomodoro gamificados para TDAH",
+    "background_color": "#1F2026",
+    "theme_color": "#1F2026",
+    "description": "Tarefas em cards e Pomodoro gamificados para TDAH — um passo de cada vez.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

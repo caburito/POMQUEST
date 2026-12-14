@@ -1,11 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pomquest/core/config/supabase_provider.dart';
 import 'package:pomquest/main.dart';
 
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  test('mapeia login Admin para e-mail da conta Admin', () {
+    expect(
+      AuthRepository.normalizeLoginIdentifier('Admin'),
+      'admin@pomquest.app',
+    );
+    expect(
+      AuthRepository.normalizeLoginIdentifier('user@test.com'),
+      'user@test.com',
+    );
   });
 
   testWidgets(

@@ -32,8 +32,15 @@ class ViewportPreviewFrame extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final outerMedia = MediaQuery.of(context);
-    // Só mostra o alternador na Web e quando a janela comporta o simulador
-    if (!kIsWeb || outerMedia.size.width < 600) {
+    final isRealMobileDevice =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        outerMedia.size.shortestSide < 600 ||
+        outerMedia.size.width < 768;
+
+    // Em celulares reais (Android/iOS) ou telas estreitas, abre 100% nativo sem moldura.
+    // No computador (desktop/notebook), exibe o alternador Versão Web <-> App Android.
+    if (!kIsWeb || isRealMobileDevice) {
       return child;
     }
 

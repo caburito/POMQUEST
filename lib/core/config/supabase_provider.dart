@@ -49,6 +49,17 @@ class AuthRepository {
 
   final SupabaseClient? _client;
 
+  static const adminDefaultEmail = 'admin@pomquest.app';
+
+  /// Permite entrar digitando `Admin` (sem `@`), mapeando para o e-mail da conta Admin.
+  static String normalizeLoginIdentifier(String identifier) {
+    final trimmed = identifier.trim();
+    if (trimmed.toLowerCase() == 'admin') {
+      return adminDefaultEmail;
+    }
+    return trimmed;
+  }
+
   SupabaseClient _requireClient() {
     final client = _client;
     if (client == null) {
@@ -64,7 +75,7 @@ class AuthRepository {
     required String password,
   }) async {
     await _requireClient().auth.signInWithPassword(
-      email: email.trim(),
+      email: normalizeLoginIdentifier(email),
       password: password,
     );
   }
@@ -85,6 +96,18 @@ class AuthRepository {
     await _requireClient().auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: kIsWeb ? null : Env.authRedirectMobile,
+    );
+  }
+
+  Future<void> updateEmail(String newEmail) async {
+    await _requireClient().auth.updateUser(
+      UserAttributes(email: newEmail.trim()),
+    );
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    await _requireClient().auth.updateUser(
+      UserAttributes(password: newPassword),
     );
   }
 

@@ -210,12 +210,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'E-mail',
+                          decoration: InputDecoration(
+                            labelText: _isSignUp
+                                ? 'E-mail'
+                                : 'E-mail ou usuário',
                           ),
-                          validator: (v) => (v == null || !v.contains('@'))
-                              ? 'Informe um e-mail válido'
-                              : null,
+                          validator: (v) {
+                            final text = (v ?? '').trim();
+                            if (text.isEmpty) {
+                              return _isSignUp
+                                  ? 'Informe um e-mail válido'
+                                  : 'Informe seu e-mail ou usuário';
+                            }
+                            if (_isSignUp && !text.contains('@')) {
+                              return 'Informe um e-mail válido';
+                            }
+                            if (!_isSignUp &&
+                                !text.contains('@') &&
+                                text.toLowerCase() != 'admin') {
+                              return 'Informe um e-mail válido';
+                            }
+                            return null;
+                          },
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
@@ -224,9 +240,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _submitEmail(),
                           decoration: const InputDecoration(labelText: 'Senha'),
-                          validator: (v) => (v == null || v.length < 6)
-                              ? 'Mínimo de 6 caracteres'
-                              : null,
+                          validator: (v) {
+                            final minLen = _isSignUp ? 6 : 4;
+                            if (v == null || v.length < minLen) {
+                              return 'Mínimo de $minLen caracteres';
+                            }
+                            return null;
+                          },
                         ),
                         const SizedBox(height: 20),
                         FilledButton(
