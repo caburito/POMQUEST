@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../boards/widgets/interactive_quest_card.dart';
 import 'models/today_models.dart';
 import 'providers/today_providers.dart';
 import 'widgets/customize_focus_sheet.dart';
@@ -199,11 +200,16 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             )
           else ...[
             for (var i = 0; i < plan.topThree.length; i++) ...[
-              TodayFocusCardTile(
-                item: plan.topThree[i],
-                today: plan.today,
-                rank: i + 1,
-                onTap: () => _openCard(plan.topThree[i]),
+              InteractiveQuestCard(
+                card: plan.topThree[i].card,
+                boardId: plan.topThree[i].boardId,
+                onOpen: () => _openCard(plan.topThree[i]),
+                child: TodayFocusCardTile(
+                  item: plan.topThree[i],
+                  today: plan.today,
+                  rank: i + 1,
+                  onTap: () => _openCard(plan.topThree[i]),
+                ),
               ),
               const SizedBox(height: 14),
             ],
@@ -251,10 +257,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             if (_showRemaining) ...[
               const SizedBox(height: 12),
               for (final extra in plan.remaining) ...[
-                TodayFocusCardTile(
-                  item: extra,
-                  today: plan.today,
-                  onTap: () => _openCard(extra),
+                InteractiveQuestCard(
+                  card: extra.card,
+                  boardId: extra.boardId,
+                  onOpen: () => _openCard(extra),
+                  child: TodayFocusCardTile(
+                    item: extra,
+                    today: plan.today,
+                    onTap: () => _openCard(extra),
+                  ),
                 ),
                 const SizedBox(height: 12),
               ],

@@ -26,6 +26,6 @@ flutter run -d chrome
 - [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo, compartilhamento por convite e realtime.
 - [x] **Fase 2 — Hoje + ritual:** seleção automática das 3 urgências (atrasadas de ontem → urgência → prazo/horário), ajuste manual e animação "Um passo de cada vez".
 - [x] **Fase 3 — Pomodoro:** botão flutuante contextual ao card aberto, mini timer flutuante, durações configuráveis (10/2, 25/5, 50/10), sincronização em tempo real no Supabase (+10 XP por foco) e alertas/aba web.
-- [ ] **Fase 4 — Gestos + XP:** gestos nos cards, arrastar e soltar, XP/níveis, raids e animação de "dano de boss".
+- [x] **Fase 4 — Gestos + XP:** gestos nos cards (→ concluir com animação minimalista de dano de boss + XP + Desfazer, ← atacar com Pomodoro, ↑ curto + segurar abrir, segurar menu rápido), drag & drop entre colunas, hover/atalhos Web, responsáveis/Raids (`×1,5`) e histórico de XP.
 - [ ] **Fase 5 — Offline + lembretes:** cache local (Drift) no Android + lembretes de entrega.
 - [ ] **Fase 6 — Polimento:** acessibilidade, testes com usuários e publicação.

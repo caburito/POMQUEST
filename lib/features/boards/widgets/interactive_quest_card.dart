@@ -1,0 +1,610 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../pomodoro/models/pomodoro_models.dart';
+import '../../pomodoro/providers/pomodoro_providers.dart';
+import '../../today/providers/today_providers.dart';
+import '../models/board_models.dart';
+import '../providers/boards_providers.dart';
+
+/// Envolve um card com todos os gestos, acessibilidade, hover/atalhos Web e a
+/// animação minimalista de "dano de boss" (piscar + tremer + número de XP subindo).
+class InteractiveQuestCard extends ConsumerStatefulWidget {
+  const InteractiveQuestCard({
+    required this.card,
+    required this.boardId,
+    required this.onOpen,
+    required this.child,
+    this.canEdit = true,
+    this.availableLists = const [],
+    super.key,
+  });
+
+  final QuestCard card;
+  final String boardId;
+  final VoidCallback onOpen;
+  final Widget child;
+  final bool canEdit;
+  final List<BoardList> availableLists;
+
+  @override
+  ConsumerState<InteractiveQuestCard> createState() =>
+      _InteractiveQuestCardState();
+}
+
+class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _bossCtrl;
+  bool _hovered = false;
+  bool _playingBossHit = false;
+  int _floatingXp = 0;
+  bool _floatingIsRaid = false;
+
+  // Controle do gesto "arrastar ↑ curto (< 60 dp) e segurar (~400 ms)"
+  Offset? _pointerDownPos;
+  Timer? _upHoldTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _bossCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 560),
+    );
+  }
+
+  @override
+  void dispose() {
+    _upHoldTimer?.cancel();
+    _bossCtrl.dispose();
+    super.dispose();
+  }
+
+  int get _expectedXp {
+    final base = widget.card.urgency == CardUrgency.high ? 30 : 20;
+    return widget.card.isRaid ? (base * 1.5).round() : base;
+  }
+
+  Future<void> _confirmAndDefeatCard() async {
+    if (!widget.canEdit || widget.card.isCompleted || _playingBossHit) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Concluir tarefa?'),
+        content: Text(
+          'Confirmar conclusão de "${widget.card.title}" (+$_expectedXp XP${widget.card.isRaid ? ' · Raid ×1,5' : ''})?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Ainda não'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.urgencyLow,
+              foregroundColor: AppColors.textOnCard,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: const Text('Concluir'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    await _runBossDefeatSequence();
+  }
+
+  Future<void> _runBossDefeatSequence() async {
+    HapticFeedback.heavyImpact();
+
+    setState(() {
+      _playingBossHit = true;
+      _floatingXp = _expectedXp;
+      _floatingIsRaid = widget.card.isRaid;
+    });
+
+    await _bossCtrl.forward(from: 0);
+    if (!mounted) return;
+
+    final repo = ref.read(boardsRepositoryProvider);
+    final result = await repo.setCardCompleted(
+      cardId: widget.card.id,
+      complete: true,
+    );
+
+    ref.invalidate(boardDetailProvider(widget.boardId));
+    ref.invalidate(dailyFocusPlanProvider);
+    ref.invalidate(userProfileProvider);
+    ref.invalidate(xpHistoryProvider);
+
+    if (!mounted) return;
+    setState(() => _playingBossHit = false);
+
+    final container = ProviderScope.containerOf(context, listen: false);
+    final boardId = widget.boardId;
+    final cardId = widget.card.id;
+    final xpText = result.earnedXp > 0
+        ? '+${result.earnedXp} XP${result.isRaid ? ' (Raid ×1,5)' : ''}'
+        : 'Concluído';
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('"${widget.card.title}" derrotada! $xpText'),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () async {
+            await repo.setCardCompleted(
+              cardId: cardId,
+              complete: false,
+            );
+            container.invalidate(boardDetailProvider(boardId));
+            container.invalidate(dailyFocusPlanProvider);
+            container.invalidate(userProfileProvider);
+            container.invalidate(xpHistoryProvider);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _attackWithPomodoro() async {
+    HapticFeedback.mediumImpact();
+    await ref.read(pomodoroControllerProvider.notifier).start(
+      phase: PomodoroPhase.focus,
+      cardId: widget.card.id,
+      cardTitle: widget.card.title,
+      boardIdToInvalidate: widget.boardId,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('⚔️ Em combate: Pomodoro iniciado em "${widget.card.title}"'),
+      ),
+    );
+  }
+
+  Future<void> _showQuickMenu() async {
+    try {
+      await HapticFeedback.selectionClick();
+    } catch (_) {}
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Text(
+                  widget.card.title,
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Divider(color: AppColors.outline),
+              if (widget.canEdit && !widget.card.isCompleted)
+                ListTile(
+                  leading: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.urgencyLow,
+                  ),
+                  title: Text('Concluir (+$_expectedXp XP)'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _confirmAndDefeatCard();
+                  },
+                ),
+              ListTile(
+                leading: const Icon(
+                  Icons.local_fire_department_rounded,
+                  color: AppColors.urgencyHigh,
+                ),
+                title: const Text('Atacar com Pomodoro'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _attackWithPomodoro();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: AppColors.xp),
+                title: const Text('Abrir / Editar detalhes'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  widget.onOpen();
+                },
+              ),
+              if (widget.canEdit && widget.availableLists.length > 1)
+                ListTile(
+                  leading: const Icon(Icons.drive_file_move_outline),
+                  title: const Text('Mover para outra coluna...'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showMoveColumnDialog();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMoveColumnDialog() async {
+    final target = await showDialog<BoardList>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Mover para coluna'),
+        children: [
+          for (final list in widget.availableLists)
+            if (list.id != widget.card.listId)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(ctx).pop(list),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(list.title),
+                ),
+              ),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    if (target.kind == ListKind.done && !widget.card.isCompleted) {
+      await _runBossDefeatSequence();
+      return;
+    }
+    await ref.read(boardsRepositoryProvider).updateCard(
+      cardId: widget.card.id,
+      listId: target.id,
+      clearCompletedAt: target.kind != ListKind.done,
+    );
+    ref.invalidate(boardDetailProvider(widget.boardId));
+    ref.invalidate(dailyFocusPlanProvider);
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    _pointerDownPos = e.position;
+    _upHoldTimer?.cancel();
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    final start = _pointerDownPos;
+    if (start == null) return;
+    final dy = start.dy - e.position.dy; // positivo = arrastou para cima
+    final dx = (e.position.dx - start.dx).abs();
+
+    // Arrasto curto para cima (14..60 dp) com pouco desvio horizontal: arma timer de 400ms
+    if (dy >= 14 && dy <= 60 && dx < 24) {
+      _upHoldTimer ??= Timer(const Duration(milliseconds: 400), () {
+        if (!mounted) return;
+        _pointerDownPos = null;
+        HapticFeedback.selectionClick();
+        widget.onOpen();
+      });
+    } else if (dy > 60 || dy < 8 || dx >= 24) {
+      _upHoldTimer?.cancel();
+      _upHoldTimer = null;
+    }
+  }
+
+  void _onPointerEnd(PointerEvent _) {
+    _pointerDownPos = null;
+    _upHoldTimer?.cancel();
+    _upHoldTimer = null;
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+      widget.onOpen();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyC && widget.canEdit) {
+      _confirmAndDefeatCard();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyP) {
+      _attackWithPomodoro();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeCardId = ref.watch(
+      pomodoroControllerProvider.select((v) => v.asData?.value.session?.cardId),
+    );
+    final isInCombat =
+        activeCardId != null && activeCardId == widget.card.id;
+
+    Widget content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedBuilder(
+          animation: _bossCtrl,
+          builder: (context, child) {
+            final t = _bossCtrl.value;
+            final shakeX = _playingBossHit
+                ? math.sin(t * math.pi * 6) * 10 * (1 - t)
+                : 0.0;
+            final flashOn = _playingBossHit && (t * 6).floor().isEven;
+
+            return Transform.translate(
+              offset: Offset(shakeX, 0),
+              child: Stack(
+                children: [
+                  Container(
+                    decoration: isInCombat
+                        ? BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                            border: Border.all(
+                              color: AppColors.xp,
+                              width: 2.5,
+                            ),
+                          )
+                        : null,
+                    child: child,
+                  ),
+                  if (flashOn)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(AppRadii.card),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+          child: widget.child,
+        ),
+        if (isInCombat)
+          Positioned(
+            top: -10,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                border: Border.all(color: AppColors.xp, width: 1.5),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 13,
+                    color: AppColors.xp,
+                  ),
+                  SizedBox(width: 4),
+                  Text(
+                    'Em combate',
+                    style: TextStyle(
+                      color: AppColors.xp,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Botões rápidos ao passar o mouse (Web)
+        if (_hovered && !_playingBossHit)
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _HoverActionPill(
+                  tooltip: 'Atacar com Pomodoro (P)',
+                  icon: Icons.local_fire_department_rounded,
+                  color: AppColors.urgencyHigh,
+                  onTap: _attackWithPomodoro,
+                ),
+                if (widget.canEdit && !widget.card.isCompleted) ...[
+                  const SizedBox(width: 6),
+                  _HoverActionPill(
+                    tooltip: 'Concluir (C)',
+                    icon: Icons.check_rounded,
+                    color: AppColors.urgencyLow,
+                    onTap: _confirmAndDefeatCard,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        // Número minimalista "+XP" subindo durante o dano de boss
+        if (_playingBossHit)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _bossCtrl,
+                builder: (context, _) {
+                  final t = _bossCtrl.value;
+                  final dy = -48.0 * Curves.easeOut.transform(t);
+                  final opacity = (1.0 - Curves.easeIn.transform(t)).clamp(
+                    0.0,
+                    1.0,
+                  );
+                  return Center(
+                    child: Transform.translate(
+                      offset: Offset(0, dy),
+                      child: Opacity(
+                        opacity: opacity,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.bg.withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                            border: Border.all(color: AppColors.xp, width: 1.5),
+                          ),
+                          child: Text(
+                            _floatingIsRaid
+                                ? '+$_floatingXp XP · RAID!'
+                                : '+$_floatingXp XP',
+                            style: const TextStyle(
+                              color: AppColors.xp,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+
+    return Focus(
+      onKeyEvent: _handleKeyEvent,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Listener(
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerEnd,
+          onPointerCancel: _onPointerEnd,
+          child: GestureDetector(
+            onLongPress: _showQuickMenu,
+            child: Dismissible(
+              key: ValueKey('swipe-${widget.card.id}'),
+              direction: widget.canEdit && !widget.card.isCompleted
+                  ? DismissDirection.horizontal
+                  : DismissDirection.endToStart,
+              confirmDismiss: (direction) async {
+                if (direction == DismissDirection.startToEnd) {
+                  await _confirmAndDefeatCard();
+                } else {
+                  await _attackWithPomodoro();
+                }
+                // Nunca remove o widget abruptamente: o estado do provider atualiza após a animação
+                return false;
+              },
+              background: Container(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: BoxDecoration(
+                  color: AppColors.urgencyLow,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppColors.textOnCard,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Concluir · +$_expectedXp XP',
+                      style: const TextStyle(
+                        color: AppColors.textOnCard,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              secondaryBackground: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: BoxDecoration(
+                  color: AppColors.urgencyHigh,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Atacar · Pomodoro',
+                      style: TextStyle(
+                        color: AppColors.textOnCard,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Icon(
+                      Icons.local_fire_department_rounded,
+                      color: AppColors.textOnCard,
+                    ),
+                  ],
+                ),
+              ),
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverActionPill extends StatelessWidget {
+  const _HoverActionPill({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.bg.withValues(alpha: 0.88),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, size: 18, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+}

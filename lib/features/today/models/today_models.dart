@@ -51,6 +51,39 @@ class DailyFocusPlan {
   final bool customized;
 }
 
+class XpEventEntry {
+  const XpEventEntry({
+    required this.id,
+    required this.source,
+    required this.amount,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String source;
+  final int amount;
+  final DateTime createdAt;
+
+  String get label => switch (source) {
+    'checklist_item' => 'Passo do checklist concluído',
+    'card' => 'Card derrotado',
+    'raid' => 'Raid concluída (×1,5)',
+    'pomodoro' => 'Pomodoro de foco',
+    'daily_bonus' => 'Bônus: 3 urgências do dia',
+    'undo' => 'Conclusão desfeita',
+    _ => 'XP',
+  };
+
+  factory XpEventEntry.fromJson(Map<String, dynamic> json) {
+    return XpEventEntry(
+      id: json['id'] as String,
+      source: (json['source'] as String?) ?? 'card',
+      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
 class UserProfileSummary {
   const UserProfileSummary({
     required this.id,

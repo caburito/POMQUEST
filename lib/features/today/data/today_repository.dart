@@ -7,6 +7,7 @@ import '../models/today_models.dart';
 abstract class TodayRepository {
   String get currentUserId;
   Future<UserProfileSummary> loadProfile();
+  Future<List<XpEventEntry>> loadRecentXpEvents();
   Future<void> setDailyRitualEnabled(bool enabled);
 
   Future<List<TodayTaskItem>> loadCandidates();
@@ -35,6 +36,17 @@ class SupabaseTodayRepository implements TodayRepository {
         .eq('id', currentUserId)
         .single();
     return UserProfileSummary.fromJson(row);
+  }
+
+  @override
+  Future<List<XpEventEntry>> loadRecentXpEvents() async {
+    final rows = await _client
+        .from('xp_events')
+        .select('id, source, amount, created_at')
+        .eq('user_id', currentUserId)
+        .order('created_at', ascending: false)
+        .limit(20);
+    return rows.map(XpEventEntry.fromJson).toList();
   }
 
   @override
@@ -172,9 +184,15 @@ class SupabaseTodayRepository implements TodayRepository {
 }
 
 class InMemoryTodayRepository implements TodayRepository {
-  InMemoryTodayRepository(this._boardsRepo);
+  InMemoryTodayRepository(this._boardsRepo) {
+    _boardsRepo.onLocalXpEvent = (amount, source, _) {
+      awardLocalXp(amount, source: source);
+    };
+  }
 
   final InMemoryBoardsRepository _boardsRepo;
+  final List<XpEventEntry> _xpHistory = [];
+  int _xpSeq = 1;
 
   UserProfileSummary _profile = const UserProfileSummary(
     id: 'preview-user',
@@ -194,11 +212,15 @@ class InMemoryTodayRepository implements TodayRepository {
   Future<UserProfileSummary> loadProfile() async => _profile;
 
   @override
+  Future<List<XpEventEntry>> loadRecentXpEvents() async =>
+      List.unmodifiable(_xpHistory);
+
+  @override
   Future<void> setDailyRitualEnabled(bool enabled) async {
     _profile = _profile.copyWith(dailyRitualEnabled: enabled);
   }
 
-  void awardLocalXp(int amount) {
+  void awardLocalXp(int amount, {String source = 'pomodoro'}) {
     final nextTotal = (_profile.xpTotal + amount) < 0
         ? 0
         : (_profile.xpTotal + amount);
@@ -209,6 +231,15 @@ class InMemoryTodayRepository implements TodayRepository {
       lvl++;
     }
     _profile = _profile.copyWith(xpTotal: nextTotal, level: lvl);
+    _xpHistory.insert(
+      0,
+      XpEventEntry(
+        id: 'xp-${_xpSeq++}',
+        source: source,
+        amount: amount,
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   @override

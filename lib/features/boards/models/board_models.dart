@@ -305,9 +305,36 @@ class BoardInvite {
   }
 }
 
+class BoardMemberInfo {
+  const BoardMemberInfo({
+    required this.userId,
+    required this.name,
+    required this.role,
+  });
+
+  final String userId;
+  final String name;
+  final String role;
+}
+
+class CardCompletionResult {
+  const CardCompletionResult({
+    required this.earnedXp,
+    required this.isRaid,
+  });
+
+  final int earnedXp;
+  final bool isRaid;
+}
+
 class BoardDetailData {
-  const BoardDetailData({required this.board, required this.lists});
+  const BoardDetailData({
+    required this.board,
+    required this.lists,
+    this.members = const [],
+  });
 
   final Board board;
   final List<BoardList> lists;
+  final List<BoardMemberInfo> members;
 }

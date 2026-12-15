@@ -263,21 +263,44 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                               selected: list.id == currentCard.listId,
                               onSelected: (_) async {
                                 if (list.id == currentCard.listId) return;
-                                await ref
-                                    .read(boardsRepositoryProvider)
-                                    .updateCard(
-                                      cardId: currentCard.id,
-                                      listId: list.id,
-                                      completedAt: list.kind == ListKind.done
-                                          ? DateTime.now()
-                                          : null,
-                                      clearCompletedAt:
-                                          list.kind != ListKind.done,
+                                final repo = ref.read(boardsRepositoryProvider);
+                                if (list.kind == ListKind.done &&
+                                    !currentCard.isCompleted) {
+                                  final res = await repo.setCardCompleted(
+                                    cardId: currentCard.id,
+                                    complete: true,
+                                  );
+                                  if (context.mounted && res.earnedXp > 0) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Concluído! +${res.earnedXp} XP${res.isRaid ? ' (Raid ×1,5)' : ''}',
+                                        ),
+                                      ),
                                     );
+                                  }
+                                } else if (list.kind != ListKind.done &&
+                                    currentCard.isCompleted) {
+                                  await repo.setCardCompleted(
+                                    cardId: currentCard.id,
+                                    complete: false,
+                                  );
+                                  await repo.updateCard(
+                                    cardId: currentCard.id,
+                                    listId: list.id,
+                                  );
+                                } else {
+                                  await repo.updateCard(
+                                    cardId: currentCard.id,
+                                    listId: list.id,
+                                  );
+                                }
                                 ref.invalidate(
                                   boardDetailProvider(widget.boardId),
                                 );
                                 ref.invalidate(dailyFocusPlanProvider);
+                                ref.invalidate(userProfileProvider);
+                                ref.invalidate(xpHistoryProvider);
                               },
                             ),
                         ],
@@ -309,6 +332,50 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                           ref.invalidate(dailyFocusPlanProvider);
                         },
                       ),
+                      if (detail.members.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        Text(
+                          currentCard.isRaid
+                              ? 'Responsáveis (Raid ativa · XP ×1,5)'
+                              : 'Responsáveis (2+ ativa Raid · XP ×1,5)',
+                          style: text.labelLarge?.copyWith(
+                            color: currentCard.isRaid
+                                ? AppColors.raid
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final member in detail.members)
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(member.name),
+                                selected: currentCard.assigneeIds.contains(
+                                  member.userId,
+                                ),
+                                onSelected: (selected) async {
+                                  await ref
+                                      .read(boardsRepositoryProvider)
+                                      .setCardAssignee(
+                                        cardId: currentCard.id,
+                                        userId: member.userId,
+                                        assigned: selected,
+                                      );
+                                  ref.invalidate(
+                                    boardDetailProvider(widget.boardId),
+                                  );
+                                  ref.invalidate(dailyFocusPlanProvider);
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 24),
                     ],
                     Row(
@@ -355,7 +422,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                 value: item.done,
                                 onChanged: canEdit
                                     ? (val) async {
-                                        await ref
+                                        final xpDelta = await ref
                                             .read(boardsRepositoryProvider)
                                             .toggleChecklistItem(
                                               itemId: item.id,
@@ -365,6 +432,22 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                           boardDetailProvider(widget.boardId),
                                         );
                                         ref.invalidate(dailyFocusPlanProvider);
+                                        ref.invalidate(userProfileProvider);
+                                        ref.invalidate(xpHistoryProvider);
+                                        if (context.mounted && xpDelta > 0) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              duration: const Duration(
+                                                seconds: 2,
+                                              ),
+                                              content: Text(
+                                                '+$xpDelta XP · Passo concluído!',
+                                              ),
+                                            ),
+                                          );
+                                        }
                                       }
                                     : null,
                               ),

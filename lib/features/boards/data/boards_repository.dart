@@ -38,12 +38,24 @@ abstract class BoardsRepository {
 
   Future<void> deleteCard(String cardId);
 
+  Future<CardCompletionResult> setCardCompleted({
+    required String cardId,
+    required bool complete,
+  });
+
+  Future<void> setCardAssignee({
+    required String cardId,
+    required String userId,
+    required bool assigned,
+  });
+
   Future<ChecklistItem> addChecklistItem({
     required String cardId,
     required String text,
   });
 
-  Future<void> toggleChecklistItem({
+  /// Retorna o XP ganho (+5) ou estornado (-5).
+  Future<int> toggleChecklistItem({
     required String itemId,
     required bool done,
   });
@@ -159,7 +171,28 @@ class SupabaseBoardsRepository implements BoardsRepository {
         )
         .toList();
 
-    return BoardDetailData(board: board, lists: lists);
+    final members = <BoardMemberInfo>[];
+    try {
+      final memberRows = await _client
+          .from('board_members')
+          .select('user_id, role, profiles(name)')
+          .eq('board_id', boardId);
+      for (final m in memberRows) {
+        final prof = m['profiles'] as Map<String, dynamic>?;
+        final rawName = (prof?['name'] as String?)?.trim();
+        members.add(
+          BoardMemberInfo(
+            userId: m['user_id'] as String,
+            name: (rawName != null && rawName.isNotEmpty)
+                ? rawName
+                : 'Membro',
+            role: (m['role'] as String?) ?? 'viewer',
+          ),
+        );
+      }
+    } catch (_) {}
+
+    return BoardDetailData(board: board, lists: lists, members: members);
   }
 
   @override
@@ -279,6 +312,44 @@ class SupabaseBoardsRepository implements BoardsRepository {
   }
 
   @override
+  Future<CardCompletionResult> setCardCompleted({
+    required String cardId,
+    required bool complete,
+  }) async {
+    final res = await _client.rpc(
+      'toggle_card_completion',
+      params: {'p_card_id': cardId, 'p_complete': complete},
+    );
+    if (res is Map) {
+      return CardCompletionResult(
+        earnedXp: (res['earned_xp'] as num?)?.toInt() ?? 0,
+        isRaid: (res['is_raid'] as bool?) ?? false,
+      );
+    }
+    return const CardCompletionResult(earnedXp: 0, isRaid: false);
+  }
+
+  @override
+  Future<void> setCardAssignee({
+    required String cardId,
+    required String userId,
+    required bool assigned,
+  }) async {
+    if (assigned) {
+      await _client.from('card_assignees').upsert({
+        'card_id': cardId,
+        'user_id': userId,
+      });
+    } else {
+      await _client
+          .from('card_assignees')
+          .delete()
+          .eq('card_id', cardId)
+          .eq('user_id', userId);
+    }
+  }
+
+  @override
   Future<ChecklistItem> addChecklistItem({
     required String cardId,
     required String text,
@@ -309,14 +380,23 @@ class SupabaseBoardsRepository implements BoardsRepository {
   }
 
   @override
-  Future<void> toggleChecklistItem({
+  Future<int> toggleChecklistItem({
     required String itemId,
     required bool done,
   }) async {
-    await _client
-        .from('checklist_items')
-        .update({'done': done})
-        .eq('id', itemId);
+    try {
+      final res = await _client.rpc(
+        'toggle_checklist_item_xp',
+        params: {'p_item_id': itemId, 'p_done': done},
+      );
+      return (res as num?)?.toInt() ?? 0;
+    } catch (_) {
+      await _client
+          .from('checklist_items')
+          .update({'done': done})
+          .eq('id', itemId);
+      return 0;
+    }
   }
 
   @override
@@ -380,6 +460,14 @@ class InMemoryBoardsRepository implements BoardsRepository {
   int _seq = 100;
   final List<Board> _boards = [];
   final Map<String, List<BoardList>> _listsByBoard = {};
+  final Map<String, int> _awardedCardXp = {};
+  void Function(int amount, String source, String? refId)? onLocalXpEvent;
+
+  static const _previewMembers = [
+    BoardMemberInfo(userId: 'preview-user', name: 'Você', role: 'owner'),
+    BoardMemberInfo(userId: 'mate-2', name: 'Alex (Equipe)', role: 'editor'),
+    BoardMemberInfo(userId: 'mate-3', name: 'Sam (Equipe)', role: 'editor'),
+  ];
 
   String _nextId(String prefix) => '$prefix-${++_seq}';
 
@@ -534,7 +622,11 @@ class InMemoryBoardsRepository implements BoardsRepository {
   Future<BoardDetailData> loadBoardDetail(String boardId) async {
     final board = _boards.firstWhere((b) => b.id == boardId);
     final lists = _listsByBoard[boardId] ?? const [];
-    return BoardDetailData(board: board, lists: List.unmodifiable(lists));
+    return BoardDetailData(
+      board: board,
+      lists: List.unmodifiable(lists),
+      members: _previewMembers,
+    );
   }
 
   @override
@@ -647,6 +739,75 @@ class InMemoryBoardsRepository implements BoardsRepository {
   }
 
   @override
+  Future<CardCompletionResult> setCardCompleted({
+    required String cardId,
+    required bool complete,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      BoardList? doneList;
+      BoardList? todoList;
+      for (final l in lists) {
+        if (l.kind == ListKind.done) doneList ??= l;
+        if (l.kind == ListKind.todo) todoList ??= l;
+      }
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        if (complete && !card.isCompleted) {
+          await updateCard(
+            cardId: cardId,
+            listId: doneList?.id ?? card.listId,
+            completedAt: DateTime.now(),
+          );
+          final base = card.urgency == CardUrgency.high ? 30 : 20;
+          final earned = card.isRaid ? (base * 1.5).round() : base;
+          _awardedCardXp[cardId] = earned;
+          onLocalXpEvent?.call(earned, card.isRaid ? 'raid' : 'card', cardId);
+          return CardCompletionResult(earnedXp: earned, isRaid: card.isRaid);
+        } else if (!complete && card.isCompleted) {
+          await updateCard(
+            cardId: cardId,
+            listId: todoList?.id ?? card.listId,
+            clearCompletedAt: true,
+          );
+          final prev = _awardedCardXp.remove(cardId) ?? 0;
+          if (prev > 0) {
+            onLocalXpEvent?.call(-prev, 'undo', cardId);
+          }
+          return CardCompletionResult(earnedXp: -prev, isRaid: false);
+        }
+      }
+    }
+    return const CardCompletionResult(earnedXp: 0, isRaid: false);
+  }
+
+  @override
+  Future<void> setCardAssignee({
+    required String cardId,
+    required String userId,
+    required bool assigned,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final nextAssignees = [...card.assigneeIds];
+        if (assigned) {
+          if (!nextAssignees.contains(userId)) nextAssignees.add(userId);
+        } else {
+          nextAssignees.remove(userId);
+        }
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(assigneeIds: nextAssignees);
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return;
+      }
+    }
+  }
+
+  @override
   Future<ChecklistItem> addChecklistItem({
     required String cardId,
     required String text,
@@ -673,7 +834,7 @@ class InMemoryBoardsRepository implements BoardsRepository {
   }
 
   @override
-  Future<void> toggleChecklistItem({
+  Future<int> toggleChecklistItem({
     required String itemId,
     required bool done,
   }) async {
@@ -683,15 +844,24 @@ class InMemoryBoardsRepository implements BoardsRepository {
           final card = lists[i].cards[c];
           final idx = card.checklist.indexWhere((it) => it.id == itemId);
           if (idx == -1) continue;
+          final wasDone = card.checklist[idx].done;
           final items = [...card.checklist];
           items[idx] = items[idx].copyWith(done: done);
           final nextCards = [...lists[i].cards];
           nextCards[c] = card.copyWith(checklist: items);
           lists[i] = lists[i].copyWith(cards: nextCards);
-          return;
+          if (done && !wasDone) {
+            onLocalXpEvent?.call(5, 'checklist_item', itemId);
+            return 5;
+          } else if (!done && wasDone) {
+            onLocalXpEvent?.call(-5, 'undo', itemId);
+            return -5;
+          }
+          return 0;
         }
       }
     }
+    return 0;
   }
 
   @override

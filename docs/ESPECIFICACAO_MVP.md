@@ -61,6 +61,6 @@ App de tarefas em cards (estilo Trello), **web + Android**, pensado para pessoas
 - [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo em destaque, compartilhamento/convites e realtime.
 - [x] **Fase 2 — Hoje + ritual:** algoritmo das 3 urgências (atrasadas de ontem → urgência → prazo/horário), ajuste manual e animação "Um passo de cada vez" (com opção de pular e desativar nas configurações).
 - [x] **Fase 3 — Pomodoro:** FAB contextual (identifica card aberto ou permite escolher tarefa / só iniciar), mini timer flutuante, durações configuráveis (25/5/15, 10/2, 50/10, etc.), sessão única sincronizada no Supabase (+10 XP por foco), timer no título da aba web + som/notificação e notificação persistente no Android.
-- [ ] **Fase 4 — Gestos + XP (PRÓXIMA):** gestos nos cards (↑+segurar abre, ↓+segurar sync, → concluir com animação abstrata/minimalista de dano de boss + XP subindo, ← atacar o boss iniciando pomodoro), menu de segurar, drag & drop, XP/níveis e raids (`×1,5`).
-- [ ] **Fase 5 — Offline + lembretes:** cache Drift + fila de sync no Android e lembretes antes do horário de entrega.
+- [x] **Fase 4 — Gestos + XP:** gestos nos cards (↑+segurar abre, ↓+segurar sync, → concluir com animação abstrata/minimalista de dano de boss + XP subindo + Desfazer, ← atacar o boss iniciando pomodoro), menu de segurar, drag & drop entre colunas, hover/atalhos Web, responsáveis/Raids (`×1,5`) e histórico de XP no Perfil.
+- [ ] **Fase 5 — Offline + lembretes (PRÓXIMA):** cache Drift + fila de sync no Android e lembretes antes do horário de entrega.
 - [ ] **Fase 6 — Polimento:** logo definitivo (quando enviado), acessibilidade, testes com usuários e publicação.

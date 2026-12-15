@@ -26,6 +26,10 @@ final userProfileProvider = FutureProvider<UserProfileSummary>((ref) async {
   return ref.watch(todayRepositoryProvider).loadProfile();
 });
 
+final xpHistoryProvider = FutureProvider<List<XpEventEntry>>((ref) async {
+  return ref.watch(todayRepositoryProvider).loadRecentXpEvents();
+});
+
 final dailyFocusPlanProvider = FutureProvider<DailyFocusPlan>((ref) async {
   final repo = ref.watch(todayRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);

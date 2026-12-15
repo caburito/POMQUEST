@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
+import 'widgets/interactive_quest_card.dart';
 import 'widgets/quest_card_tile.dart';
 
 class BoardDetailScreen extends ConsumerStatefulWidget {
@@ -365,6 +366,36 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
     );
   }
 
+  Future<void> _moveCardToList(
+    Board board,
+    QuestCard card,
+    BoardList targetList,
+  ) async {
+    if (card.listId == targetList.id) return;
+    final repo = ref.read(boardsRepositoryProvider);
+    if (targetList.kind == ListKind.done && !card.isCompleted) {
+      final res = await repo.setCardCompleted(cardId: card.id, complete: true);
+      if (mounted && res.earnedXp > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '"${card.title}" concluída! +${res.earnedXp} XP${res.isRaid ? ' (Raid ×1,5)' : ''}',
+            ),
+          ),
+        );
+      }
+    } else if (targetList.kind != ListKind.done && card.isCompleted) {
+      await repo.setCardCompleted(cardId: card.id, complete: false);
+      await repo.updateCard(cardId: card.id, listId: targetList.id);
+    } else {
+      await repo.updateCard(cardId: card.id, listId: targetList.id);
+    }
+    ref.invalidate(boardDetailProvider(board.id));
+    ref.invalidate(dailyFocusPlanProvider);
+    ref.invalidate(userProfileProvider);
+    ref.invalidate(xpHistoryProvider);
+  }
+
   Widget _buildWideKanban(Board board, List<BoardList> lists) {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
@@ -375,49 +406,89 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
         final list = lists[index];
         return SizedBox(
           width: 340,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadii.card),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: DragTarget<QuestCard>(
+            onWillAcceptWithDetails: (details) =>
+                board.canEdit && details.data.listId != list.id,
+            onAcceptWithDetails: (details) =>
+                _moveCardToList(board, details.data, list),
+            builder: (context, candidateData, rejectedData) {
+              final isDropping = candidateData.isNotEmpty;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadii.card),
+                  border: isDropping
+                      ? Border.all(color: AppColors.xp, width: 2)
+                      : null,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${list.title} (${list.cards.length})',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        if (board.canEdit)
+                          IconButton(
+                            tooltip: 'Adicionar card',
+                            onPressed: () => _showCreateCardSheet(list),
+                            icon: const Icon(Icons.add_rounded),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     Expanded(
-                      child: Text(
-                        '${list.title} (${list.cards.length})',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: ListView.separated(
+                        itemCount: list.cards.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, cIdx) {
+                          final card = list.cards[cIdx];
+                          void open() => context.push(
+                            '/boards/${board.id}/cards/${card.id}',
+                          );
+                          final interactive = InteractiveQuestCard(
+                            card: card,
+                            boardId: board.id,
+                            canEdit: board.canEdit,
+                            availableLists: lists,
+                            onOpen: open,
+                            child: QuestCardTile(card: card, onTap: open),
+                          );
+                          if (!board.canEdit) return interactive;
+                          return Draggable<QuestCard>(
+                            data: card,
+                            feedback: Material(
+                              color: Colors.transparent,
+                              child: SizedBox(
+                                width: 312,
+                                child: Opacity(
+                                  opacity: 0.9,
+                                  child: QuestCardTile(
+                                    card: card,
+                                    onTap: () {},
+                                  ),
+                                ),
+                              ),
+                            ),
+                            childWhenDragging: Opacity(
+                              opacity: 0.35,
+                              child: interactive,
+                            ),
+                            child: interactive,
+                          );
+                        },
                       ),
                     ),
-                    if (board.canEdit)
-                      IconButton(
-                        tooltip: 'Adicionar card',
-                        onPressed: () => _showCreateCardSheet(list),
-                        icon: const Icon(Icons.add_rounded),
-                      ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: list.cards.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, cIdx) {
-                      final card = list.cards[cIdx];
-                      return QuestCardTile(
-                        card: card,
-                        onTap: () => context.push(
-                          '/boards/${board.id}/cards/${card.id}',
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         );
       },
@@ -439,15 +510,27 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
             itemBuilder: (context, index) {
               final list = lists[index];
               final selected = index == safeIndex;
-              return ChoiceChip(
-                label: Text('${list.title} (${list.cards.length})'),
-                selected: selected,
-                onSelected: (_) {
-                  setState(() => _selectedColumn = index);
-                  _pageController.animateToPage(
-                    index,
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOut,
+              return DragTarget<QuestCard>(
+                onWillAcceptWithDetails: (details) =>
+                    board.canEdit && details.data.listId != list.id,
+                onAcceptWithDetails: (details) =>
+                    _moveCardToList(board, details.data, list),
+                builder: (context, candidate, _) {
+                  final highlighted = candidate.isNotEmpty;
+                  return ChoiceChip(
+                    label: Text('${list.title} (${list.cards.length})'),
+                    selected: selected || highlighted,
+                    side: highlighted
+                        ? const BorderSide(color: AppColors.xp, width: 1.5)
+                        : null,
+                    onSelected: (_) {
+                      setState(() => _selectedColumn = index);
+                      _pageController.animateToPage(
+                        index,
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOut,
+                      );
+                    },
                   );
                 },
               );
@@ -468,10 +551,19 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
                   children: [
                     for (final card in list.cards) ...[
-                      QuestCardTile(
+                      InteractiveQuestCard(
                         card: card,
-                        onTap: () => context.push(
+                        boardId: board.id,
+                        canEdit: board.canEdit,
+                        availableLists: lists,
+                        onOpen: () => context.push(
                           '/boards/${board.id}/cards/${card.id}',
+                        ),
+                        child: QuestCardTile(
+                          card: card,
+                          onTap: () => context.push(
+                            '/boards/${board.id}/cards/${card.id}',
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
