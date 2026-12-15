@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../pomodoro/widgets/pomodoro_floating_button.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({required this.navigationShell, super.key});
@@ -38,23 +39,11 @@ class AppShell extends StatelessWidget {
     );
   }
 
-  void _onPomodoroFabPressed(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Pomodoro flutuante chega completo na Fase 3.'),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
 
-    final fab = FloatingActionButton(
-      tooltip: 'Iniciar Pomodoro',
-      onPressed: () => _onPomodoroFabPressed(context),
-      child: const Icon(Icons.timer_rounded, size: 28),
-    );
+    const fab = PomodoroFloatingButton();
 
     if (isWide) {
       return Scaffold(

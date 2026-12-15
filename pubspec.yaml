@@ -39,6 +39,8 @@ dependencies:
   go_router: ^18.2.0
   supabase_flutter: ^2.18.5
   google_fonts: ^9.0.0
+  web: ^1.1.2
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   flutter_test:

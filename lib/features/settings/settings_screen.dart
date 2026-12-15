@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../pomodoro/providers/pomodoro_providers.dart';
+import '../pomodoro/widgets/pomodoro_settings_sheet.dart';
 import '../today/providers/today_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -187,6 +189,11 @@ class SettingsScreen extends ConsumerWidget {
     final isPreview = ref.watch(previewModeProvider);
     final session = ref.watch(currentSessionProvider);
     final profileAsync = ref.watch(userProfileProvider);
+    final pomoAsync = ref.watch(pomodoroControllerProvider);
+    final pomoSummary = pomoAsync.maybeWhen(
+      data: (v) => v.settings.summaryLabel,
+      orElse: () => '25 min foco · 5 min pausa · 15 min pausa longa',
+    );
     final ritualEnabled = profileAsync.maybeWhen(
       data: (p) => p.dailyRitualEnabled,
       orElse: () => true,
@@ -210,7 +217,9 @@ class SettingsScreen extends ConsumerWidget {
           ),
           leading: const Icon(Icons.timer_outlined, color: AppColors.xp),
           title: const Text('Pomodoro'),
-          subtitle: const Text('25 min foco · 5 min pausa · 15 min pausa longa'),
+          subtitle: Text(pomoSummary),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => showPomodoroSettingsSheet(context),
         ),
         const SizedBox(height: 12),
         SwitchListTile(

@@ -25,7 +25,7 @@ flutter run -d chrome
 - [x] **Fase 0 — Fundação:** projeto Flutter, tema grafite/cards, schema Supabase + RLS em schema `private`, login Google e e-mail/senha, shell responsivo.
 - [x] **Fase 1 — Quadros:** CRUD de quadros, colunas, cards, checklist com próximo passo, compartilhamento por convite e realtime.
 - [x] **Fase 2 — Hoje + ritual:** seleção automática das 3 urgências (atrasadas de ontem → urgência → prazo/horário), ajuste manual e animação "Um passo de cada vez".
-- [ ] **Fase 3 — Pomodoro:** botão flutuante contextual, mini timer, sincronização entre dispositivos e notificações.
+- [x] **Fase 3 — Pomodoro:** botão flutuante contextual ao card aberto, mini timer flutuante, durações configuráveis (10/2, 25/5, 50/10), sincronização em tempo real no Supabase (+10 XP por foco) e alertas/aba web.
 - [ ] **Fase 4 — Gestos + XP:** gestos nos cards, arrastar e soltar, XP/níveis, raids e animação de "dano de boss".
 - [ ] **Fase 5 — Offline + lembretes:** cache local (Drift) no Android + lembretes de entrega.
 - [ ] **Fase 6 — Polimento:** acessibilidade, testes com usuários e publicação.

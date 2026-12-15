@@ -7,7 +7,7 @@ import '../data/today_repository.dart';
 import '../domain/daily_focus_selector.dart';
 import '../models/today_models.dart';
 
-final _inMemoryTodayRepoProvider = Provider<InMemoryTodayRepository>((ref) {
+final inMemoryTodayRepoProvider = Provider<InMemoryTodayRepository>((ref) {
   return InMemoryTodayRepository(ref.watch(inMemoryBoardsRepoProvider));
 });
 
@@ -19,7 +19,7 @@ final todayRepositoryProvider = Provider<TodayRepository>((ref) {
   if (client != null && session != null && !isPreview) {
     return SupabaseTodayRepository(client);
   }
-  return ref.watch(_inMemoryTodayRepoProvider);
+  return ref.watch(inMemoryTodayRepoProvider);
 });
 
 final userProfileProvider = FutureProvider<UserProfileSummary>((ref) async {

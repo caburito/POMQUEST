@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../pomodoro/models/pomodoro_models.dart';
+import '../pomodoro/providers/pomodoro_providers.dart';
 import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
@@ -23,11 +25,39 @@ class CardDetailScreen extends ConsumerStatefulWidget {
 
 class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
   final _newStepCtrl = TextEditingController();
+  late final OpenCardContextNotifier _openCardNotifier;
+  String? _publishedTitle;
+
+  @override
+  void initState() {
+    super.initState();
+    _openCardNotifier = ref.read(openCardContextProvider.notifier);
+  }
 
   @override
   void dispose() {
+    final cardId = widget.cardId;
+    Future.microtask(() => _openCardNotifier.clearIfMatches(cardId));
     _newStepCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncOpenCardContext(QuestCard card) {
+    if (_publishedTitle == card.title &&
+        ref.read(openCardContextProvider)?.cardId == card.id) {
+      return;
+    }
+    _publishedTitle = card.title;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openCardNotifier.setCard(
+        OpenCardContext(
+          boardId: widget.boardId,
+          cardId: card.id,
+          cardTitle: card.title,
+        ),
+      );
+    });
   }
 
   Future<void> _addStep(QuestCard card) async {
@@ -126,6 +156,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
         }
 
         final currentCard = card;
+        _syncOpenCardContext(currentCard);
         final canEdit = detail.board.canEdit;
         final text = Theme.of(context).textTheme;
         final nextStep = currentCard.nextStep;

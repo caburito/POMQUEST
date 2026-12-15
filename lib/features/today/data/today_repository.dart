@@ -198,6 +198,19 @@ class InMemoryTodayRepository implements TodayRepository {
     _profile = _profile.copyWith(dailyRitualEnabled: enabled);
   }
 
+  void awardLocalXp(int amount) {
+    final nextTotal = (_profile.xpTotal + amount) < 0
+        ? 0
+        : (_profile.xpTotal + amount);
+    var lvl = 1;
+    var rem = nextTotal;
+    while (rem >= 100 * lvl) {
+      rem -= 100 * lvl;
+      lvl++;
+    }
+    _profile = _profile.copyWith(xpTotal: nextTotal, level: lvl);
+  }
+
   @override
   Future<List<TodayTaskItem>> loadCandidates() async {
     final boards = await _boardsRepo.listBoards();
