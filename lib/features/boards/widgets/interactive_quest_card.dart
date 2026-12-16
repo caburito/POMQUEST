@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
@@ -13,6 +12,7 @@ import '../../pomodoro/providers/pomodoro_providers.dart';
 import '../../today/providers/today_providers.dart';
 import '../models/board_models.dart';
 import '../providers/boards_providers.dart';
+import 'liquid_card_expand_route.dart';
 
 /// Envolve um card com todos os gestos, acessibilidade, hover/atalhos Web e a
 /// animação minimalista de "dano de boss" (piscar + tremer + número de XP subindo).
@@ -42,14 +42,11 @@ class InteractiveQuestCard extends ConsumerStatefulWidget {
 class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _bossCtrl;
+  final _cardKey = GlobalKey();
   bool _hovered = false;
   bool _playingBossHit = false;
   int _floatingXp = 0;
   bool _floatingIsRaid = false;
-
-  // Controle do gesto "arrastar ↑ curto (< 60 dp) e segurar (~400 ms)"
-  Offset? _pointerDownPos;
-  Timer? _upHoldTimer;
 
   @override
   void initState() {
@@ -62,9 +59,31 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
 
   @override
   void dispose() {
-    _upHoldTimer?.cancel();
     _bossCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _openLiquidFullscreen() async {
+    HapticFeedback.mediumImpact();
+    final renderObj = _cardKey.currentContext?.findRenderObject();
+    final screen = MediaQuery.sizeOf(context);
+    Rect sourceRect = Rect.fromCenter(
+      center: Offset(screen.width / 2, screen.height / 2),
+      width: screen.width - 40,
+      height: 160,
+    );
+    if (renderObj is RenderBox && renderObj.hasSize) {
+      final topLeft = renderObj.localToGlobal(Offset.zero);
+      sourceRect = topLeft & renderObj.size;
+    }
+
+    await openCardLiquidFullscreen(
+      context: context,
+      sourceRect: sourceRect,
+      cardColor: widget.card.cardColor,
+      boardId: widget.boardId,
+      cardId: widget.card.id,
+    );
   }
 
   int get _expectedXp {
@@ -303,37 +322,6 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
     ref.invalidate(dailyFocusPlanProvider);
   }
 
-  void _onPointerDown(PointerDownEvent e) {
-    _pointerDownPos = e.position;
-    _upHoldTimer?.cancel();
-  }
-
-  void _onPointerMove(PointerMoveEvent e) {
-    final start = _pointerDownPos;
-    if (start == null) return;
-    final dy = start.dy - e.position.dy; // positivo = arrastou para cima
-    final dx = (e.position.dx - start.dx).abs();
-
-    // Arrasto curto para cima (14..60 dp) com pouco desvio horizontal: arma timer de 400ms
-    if (dy >= 14 && dy <= 60 && dx < 24) {
-      _upHoldTimer ??= Timer(const Duration(milliseconds: 400), () {
-        if (!mounted) return;
-        _pointerDownPos = null;
-        HapticFeedback.selectionClick();
-        widget.onOpen();
-      });
-    } else if (dy > 60 || dy < 8 || dx >= 24) {
-      _upHoldTimer?.cancel();
-      _upHoldTimer = null;
-    }
-  }
-
-  void _onPointerEnd(PointerEvent _) {
-    _pointerDownPos = null;
-    _upHoldTimer?.cancel();
-    _upHoldTimer = null;
-  }
-
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -521,6 +509,8 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
       if (widget.card.isCompleted) 'Concluído',
     ].join(', ');
 
+    final isMobileViewport = MediaQuery.sizeOf(context).width < 840;
+
     return Semantics(
       label: semanticLabel,
       customSemanticsActions: {
@@ -533,17 +523,18 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
       },
       child: Focus(
         onKeyEvent: _handleKeyEvent,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Listener(
-          onPointerDown: _onPointerDown,
-          onPointerMove: _onPointerMove,
-          onPointerUp: _onPointerEnd,
-          onPointerCancel: _onPointerEnd,
-          child: GestureDetector(
-            onLongPress: _showQuickMenu,
-            child: Dismissible(
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: KeyedSubtree(
+            key: _cardKey,
+            child: GestureDetector(
+              // No mobile, clicar e segurar expande o card em tela cheia com animação líquida.
+              // No desktop/web, segurar abre o menu rápido de ações.
+              onLongPress: isMobileViewport
+                  ? _openLiquidFullscreen
+                  : _showQuickMenu,
+              child: Dismissible(
               key: ValueKey('swipe-${widget.card.id}'),
               direction: widget.canEdit && !widget.card.isCompleted
                   ? DismissDirection.horizontal

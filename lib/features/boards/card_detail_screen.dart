@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../pomodoro/models/pomodoro_models.dart';
 import '../pomodoro/providers/pomodoro_providers.dart';
+import '../pomodoro/widgets/pomodoro_floating_button.dart';
 import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
@@ -13,11 +14,13 @@ class CardDetailScreen extends ConsumerStatefulWidget {
   const CardDetailScreen({
     required this.boardId,
     required this.cardId,
+    this.fullscreenOverlay = false,
     super.key,
   });
 
   final String boardId;
   final String cardId;
+  final bool fullscreenOverlay;
 
   @override
   ConsumerState<CardDetailScreen> createState() => _CardDetailScreenState();
@@ -162,6 +165,9 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
         final nextStep = currentCard.nextStep;
 
         return Scaffold(
+          floatingActionButton: widget.fullscreenOverlay
+              ? const PomodoroFloatingButton()
+              : null,
           appBar: AppBar(
             backgroundColor: currentCard.cardColor,
             foregroundColor: AppColors.textOnCard,
@@ -246,6 +252,104 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (canEdit) ...[
+                      Text(
+                        'Prazo e horário de entrega',
+                        style: text.labelLarge?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate:
+                                      currentCard.dueDate ?? DateTime.now(),
+                                  firstDate: DateTime(2024),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked == null) return;
+                                await ref
+                                    .read(boardsRepositoryProvider)
+                                    .updateCard(
+                                      cardId: currentCard.id,
+                                      dueDate: picked,
+                                    );
+                                ref.invalidate(
+                                  boardDetailProvider(widget.boardId),
+                                );
+                                ref.invalidate(dailyFocusPlanProvider);
+                              },
+                              icon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 17,
+                              ),
+                              label: Text(
+                                currentCard.dueDate == null
+                                    ? 'Definir data'
+                                    : '${currentCard.dueDate!.day.toString().padLeft(2, '0')}/${currentCard.dueDate!.month.toString().padLeft(2, '0')}/${currentCard.dueDate!.year}',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await showTimePicker(
+                                  context: context,
+                                  initialTime:
+                                      currentCard.dueTime ?? TimeOfDay.now(),
+                                );
+                                if (picked == null) return;
+                                await ref
+                                    .read(boardsRepositoryProvider)
+                                    .updateCard(
+                                      cardId: currentCard.id,
+                                      dueTime: picked,
+                                    );
+                                ref.invalidate(
+                                  boardDetailProvider(widget.boardId),
+                                );
+                                ref.invalidate(dailyFocusPlanProvider);
+                              },
+                              icon: const Icon(
+                                Icons.schedule_rounded,
+                                size: 17,
+                              ),
+                              label: Text(
+                                currentCard.dueTime == null
+                                    ? 'Horário'
+                                    : '${currentCard.dueTime!.hour.toString().padLeft(2, '0')}:${currentCard.dueTime!.minute.toString().padLeft(2, '0')}',
+                              ),
+                            ),
+                          ),
+                          if (currentCard.dueDate != null ||
+                              currentCard.dueTime != null) ...[
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: 'Limpar prazo',
+                              onPressed: () async {
+                                await ref
+                                    .read(boardsRepositoryProvider)
+                                    .updateCard(
+                                      cardId: currentCard.id,
+                                      clearDueDate: true,
+                                      clearDueTime: true,
+                                    );
+                                ref.invalidate(
+                                  boardDetailProvider(widget.boardId),
+                                );
+                                ref.invalidate(dailyFocusPlanProvider);
+                              },
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 20),
                       Text(
                         'Coluna',
                         style: text.labelLarge?.copyWith(
@@ -380,8 +484,12 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                     ],
                     Row(
                       children: [
-                        Text('Passos (Checklist)', style: text.titleLarge),
-                        const Spacer(),
+                        Expanded(
+                          child: Text(
+                            'Passos (Checklist)',
+                            style: text.titleLarge,
+                          ),
+                        ),
                         if (currentCard.checklist.isNotEmpty)
                           Text(
                             '${currentCard.completedChecklistCount}/${currentCard.checklist.length}',

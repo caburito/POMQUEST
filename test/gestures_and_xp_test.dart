@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pomquest/main.dart';
 
 void main() {
@@ -71,6 +72,34 @@ void main() {
 
       expect(find.text('Em combate'), findsOneWidget);
       expect(find.byTooltip('Pausar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'no mobile, segurar no card abre tela cheia com animação líquida e permite editar prazo',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(const ProviderScope(child: PomQuestApp()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continuar sem conta'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Pular'));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('Responder e-mail do orientador'));
+      await tester.pumpAndSettle();
+
+      // Abriu o card completo em tela cheia com todas as infos + edição de prazo
+      expect(find.text('Prazo e horário de entrega'), findsOneWidget);
+      expect(find.text('Passos (Checklist)'), findsOneWidget);
     },
   );
 }

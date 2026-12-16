@@ -12,9 +12,12 @@ import '../../features/today/today_screen.dart';
 import '../config/supabase_provider.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final session = ref.watch(currentSessionProvider);
+  // Assiste apenas o booleano de login para não recriar o GoRouter em refresh de token.
+  final hasSession = ref.watch(
+    currentSessionProvider.select((session) => session != null),
+  );
   final isPreview = ref.watch(previewModeProvider);
-  final isSignedIn = session != null || isPreview;
+  final isSignedIn = hasSession || isPreview;
 
   final router = GoRouter(
     initialLocation: isSignedIn ? '/today' : '/login',

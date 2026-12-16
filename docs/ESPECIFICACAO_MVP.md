@@ -39,14 +39,14 @@ App de tarefas em cards (estilo Trello), **web + Android**, pensado para pessoas
 - **Tipografia:** Space Grotesk, títulos grandes e limpos.
 - **Logo (pendente):** escrita "PomQuest" fundindo **O + Q** em um único glifo (escudo + espada). O usuário vai enviar a versão final.
 
-## 4. Gestos no card (Android) e Web
-- Rolar ↑↓: rola a lista
-- Arrastar ↑ e segurar (~400 ms após deslize curto < ~60 dp sobre o card): abre o card completo
-- Arrastar ↓ e segurar: atualiza os cards (sync)
+## 4. Gestos no card (Android/Mobile) e Web
+- Rolar ↑↓: rola a lista livremente
+- **Clicar e segurar (apenas mobile):** expande o card em tela cheia com animação líquida orgânica mostrando todas as informações
+- Arrastar ↓ no topo: atualiza os cards (sync)
 - Arrastar →: concluir → confirmação → animação abstrata/minimalista de "dano de boss" (card pisca/treme, "+XP" sobe) → vai para Concluído
 - Arrastar ←: "atacar o boss" — inicia um Pomodoro nesta tarefa e move para Fazendo
-- Tocar: abre o detalhe · Segurar: menu rápido (Concluir · Pomodoro · Editar · Mover para…) · Segurar mais e arrastar: drag & drop entre colunas/posições
-- **Web:** clique abre, botões no hover, drag & drop entre colunas, atalhos `Enter`, `C`, `P`.
+- Tocar: abre o detalhe
+- **Web:** clique abre, botões no hover, segurar abre menu rápido, drag & drop entre colunas, atalhos `Enter`, `C`, `P`.
 
 ## 5. XP (versão inicial — revisar após Fase 4)
 - Item de checklist: `5 XP`
