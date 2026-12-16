@@ -12,24 +12,19 @@ class AppShell extends StatelessWidget {
 
   static const _destinations = [
     (
-      icon: Icons.today_outlined,
-      selectedIcon: Icons.today_rounded,
-      label: 'Hoje',
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home_rounded,
+      label: 'Home',
     ),
     (
       icon: Icons.view_kanban_outlined,
       selectedIcon: Icons.view_kanban_rounded,
-      label: 'Quadros',
+      label: 'Tarefas',
     ),
     (
-      icon: Icons.shield_outlined,
-      selectedIcon: Icons.shield_rounded,
-      label: 'Perfil',
-    ),
-    (
-      icon: Icons.tune_outlined,
-      selectedIcon: Icons.tune_rounded,
-      label: 'Config.',
+      icon: Icons.calendar_month_outlined,
+      selectedIcon: Icons.calendar_month_rounded,
+      label: 'Calendário',
     ),
   ];
 
@@ -43,7 +38,6 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
-
     const fab = PomodoroFloatingButton();
 
     if (isWide) {
@@ -55,12 +49,16 @@ class AppShell extends StatelessWidget {
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: _onSelect,
               labelType: NavigationRailLabelType.all,
-              leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Icon(
-                  Icons.shield_outlined,
-                  color: AppColors.xp,
-                  size: 28,
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: IconButton(
+                  tooltip: 'Perfil & Configurações',
+                  onPressed: () => context.push('/profile'),
+                  icon: const Icon(
+                    Icons.person_outline_rounded,
+                    color: AppColors.xp,
+                    size: 28,
+                  ),
                 ),
               ),
               destinations: [

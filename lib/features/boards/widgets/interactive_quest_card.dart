@@ -64,7 +64,8 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
   }
 
   Future<void> _openLiquidFullscreen() async {
-    HapticFeedback.mediumImpact();
+    final calmMode = ref.read(calmModeProvider);
+    if (!calmMode) HapticFeedback.mediumImpact();
     final renderObj = _cardKey.currentContext?.findRenderObject();
     final screen = MediaQuery.sizeOf(context);
     Rect sourceRect = Rect.fromCenter(
@@ -83,6 +84,7 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
       cardColor: widget.card.cardColor,
       boardId: widget.boardId,
       cardId: widget.card.id,
+      calmMode: calmMode,
     );
   }
 
@@ -125,16 +127,17 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
   }
 
   Future<void> _runBossDefeatSequence() async {
-    HapticFeedback.heavyImpact();
-
-    setState(() {
-      _playingBossHit = true;
-      _floatingXp = _expectedXp;
-      _floatingIsRaid = widget.card.isRaid;
-    });
-
-    await _bossCtrl.forward(from: 0);
-    if (!mounted) return;
+    final calmMode = ref.read(calmModeProvider);
+    if (!calmMode) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _playingBossHit = true;
+        _floatingXp = _expectedXp;
+        _floatingIsRaid = widget.card.isRaid;
+      });
+      await _bossCtrl.forward(from: 0);
+      if (!mounted) return;
+    }
 
     final repo = ref.read(boardsRepositoryProvider);
     final todayRepo = ref.read(todayRepositoryProvider);

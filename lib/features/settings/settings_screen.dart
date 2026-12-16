@@ -257,17 +257,18 @@ class SettingsScreen extends ConsumerWidget {
       data: (p) => p.deadlineReminderMin,
       orElse: () => 60,
     );
+    final calmMode = ref.watch(calmModeProvider);
     final currentEmail = session?.user.email;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
-      children: [
-        Text('Configurações', style: text.headlineMedium),
-        const SizedBox(height: 20),
-        Text(
-          'Preferências',
-          style: text.labelLarge?.copyWith(color: AppColors.textSecondary),
-        ),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Configurações')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+        children: [
+          Text(
+            'Preferências',
+            style: text.labelLarge?.copyWith(color: AppColors.textSecondary),
+          ),
         const SizedBox(height: 10),
         ListTile(
           tileColor: AppColors.surface,
@@ -314,6 +315,24 @@ class SettingsScreen extends ConsumerWidget {
                 .setDailyRitualEnabled(value);
             ref.invalidate(userProfileProvider);
           },
+        ),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          tileColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          secondary: const Icon(
+            Icons.spa_outlined,
+            color: AppColors.raid,
+          ),
+          title: const Text('Modo calmo (reduzir animações)'),
+          subtitle: const Text(
+            'Desativa animações líquidas e tremor de boss para menor estímulo visual',
+          ),
+          value: calmMode,
+          onChanged: (value) =>
+              ref.read(calmModeProvider.notifier).setEnabled(value),
         ),
         const SizedBox(height: 24),
         Text(
@@ -376,6 +395,7 @@ class SettingsScreen extends ConsumerWidget {
           label: Text(isPreview ? 'Entrar ou criar conta' : 'Sair'),
         ),
       ],
+      ),
     );
   }
 }

@@ -21,7 +21,7 @@ void main() {
   });
 
   testWidgets(
-    'executa ritual "Um passo de cada vez", exibe 3 urgências e navega aos quadros',
+    'executa entrada calma "Olá", exibe Home editorial, Calendário e Tarefas',
     (tester) async {
       await tester.pumpWidget(const ProviderScope(child: PomQuestApp()));
       await tester.pumpAndSettle();
@@ -30,38 +30,33 @@ void main() {
       await tester.tap(find.text('Continuar sem conta'));
       await tester.pump();
 
-      // Fase 1 do ritual: loading calmante com "Um passo de cada vez" e botão Pular
+      // Fase 1 da entrada calma: tela cheia off-white com "Olá, Aventureiro" e botão Pular
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Um passo de cada vez'), findsOneWidget);
+      expect(find.text('Olá, Aventureiro'), findsOneWidget);
       expect(find.text('Pular'), findsOneWidget);
 
-      // Fase 2 do ritual: após ~1.4s revela as 3 urgências com atrasada de ontem em 1º
+      // Após 1.5s revela a Home editorial com Card Amarelo de XP e Card Azul Semana/Mês
       await tester.pump(const Duration(milliseconds: 1500));
       await tester.pumpAndSettle();
 
-      expect(find.text('Começar meu dia'), findsOneWidget);
-      expect(find.text('Pendente de ontem'), findsOneWidget);
-      expect(find.text('Responder e-mail do orientador'), findsOneWidget);
+      expect(find.text('Semana'), findsOneWidget);
+      expect(find.text('Mês'), findsOneWidget);
+      expect(find.text('Nível 1 · 35 XP'), findsOneWidget);
 
-      await tester.tap(find.text('Começar meu dia'));
-      await tester.pumpAndSettle();
-
-      // Na tela Hoje principal: rola até a seção recolhida com a 4ª tarefa
+      // Rola até as 3 urgências e seção recolhida
       await tester.scrollUntilVisible(
         find.text('Outras tarefas guardadas (1)'),
-        200,
+        250,
       );
       expect(find.text('Outras tarefas guardadas (1)'), findsOneWidget);
-      await tester.tap(find.text('Outras tarefas guardadas (1)'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Organizar pasta de referências'),
-        200,
-      );
-      expect(find.text('Organizar pasta de referências'), findsOneWidget);
 
-      // Navega para Quadros e abre detalhe do card
-      await tester.tap(find.text('Quadros'));
+      // Navega para Calendário
+      await tester.tap(find.text('Calendário'));
+      await tester.pumpAndSettle();
+      expect(find.text('Agendar'), findsOneWidget);
+
+      // Navega para Tarefas e abre detalhe do card
+      await tester.tap(find.text('Tarefas'));
       await tester.pumpAndSettle();
 
       expect(find.text('Meu Quadro'), findsOneWidget);
@@ -72,7 +67,9 @@ void main() {
       await tester.tap(find.text('Entregar apresentação do projeto'));
       await tester.pumpAndSettle();
 
+      expect(find.text('HP da tarefa'), findsOneWidget);
       expect(find.text('Passos (Checklist)'), findsOneWidget);
+      expect(find.text('Anexos'), findsOneWidget);
     },
   );
 }

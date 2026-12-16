@@ -84,6 +84,30 @@ class XpEventEntry {
   }
 }
 
+class JobCounters {
+  const JobCounters({
+    required this.todoCount,
+    required this.doingCount,
+    required this.doneCount,
+  });
+
+  final int todoCount;
+  final int doingCount;
+  final int doneCount;
+
+  int get total => todoCount + doingCount + doneCount;
+}
+
+class PeriodJobStats {
+  const PeriodJobStats({
+    required this.week,
+    required this.month,
+  });
+
+  final JobCounters week;
+  final JobCounters month;
+}
+
 class UserProfileSummary {
   const UserProfileSummary({
     required this.id,

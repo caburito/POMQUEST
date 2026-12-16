@@ -63,7 +63,11 @@ void main() {
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
-      // 2) Abre um card da tela Hoje
+      // 2) Rola até o card na Home e abre
+      await tester.scrollUntilVisible(
+        find.text('Responder e-mail do orientador'),
+        250,
+      );
       await tester.tap(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();
 

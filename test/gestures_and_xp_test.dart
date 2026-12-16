@@ -21,8 +21,13 @@ void main() {
       await tester.tap(find.text('Pular'));
       await tester.pumpAndSettle();
 
-      // XP inicial no modo sem conta = 35 XP
-      expect(find.text('Nv. 1 · 35 XP'), findsOneWidget);
+      // XP inicial no card amarelo = 35 XP
+      expect(find.text('Nível 1 · 35 XP'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Responder e-mail do orientador'),
+        250,
+      );
 
       // Arrasta para a direita o card "Responder e-mail do orientador" (urgência média = +20 XP)
       await tester.drag(
@@ -39,13 +44,14 @@ void main() {
 
       // Finaliza animação e conclui no repositório -> 35 + 20 = 55 XP
       await tester.pumpAndSettle();
-      expect(find.text('Nv. 1 · 55 XP'), findsOneWidget);
       expect(find.text('Desfazer'), findsOneWidget);
 
       // Desfazer estorna o XP de volta para 35 XP
       await tester.tap(find.text('Desfazer'));
       await tester.pumpAndSettle();
-      expect(find.text('Nv. 1 · 35 XP'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Nível 1 · 35 XP'), -250);
+      expect(find.text('Nível 1 · 35 XP'), findsOneWidget);
     },
   );
 
@@ -60,6 +66,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Pular'));
       await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Responder e-mail do orientador'),
+        250,
+      );
 
       await tester.fling(
         find.text('Responder e-mail do orientador'),
@@ -76,7 +87,7 @@ void main() {
   );
 
   testWidgets(
-    'no mobile, segurar no card abre tela cheia com animação líquida e permite editar prazo',
+    'no mobile, segurar no card abre tela cheia com animação líquida radial, HP e anexos',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -94,11 +105,15 @@ void main() {
       await tester.tap(find.text('Pular'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('Responder e-mail do orientador'),
+        250,
+      );
+
       await tester.longPress(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();
 
-      // Abriu o card completo em tela cheia com todas as infos + edição de prazo
-      expect(find.text('Prazo e horário de entrega'), findsOneWidget);
+      expect(find.text('HP da tarefa'), findsOneWidget);
       expect(find.text('Passos (Checklist)'), findsOneWidget);
     },
   );

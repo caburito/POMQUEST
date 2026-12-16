@@ -13,6 +13,7 @@ abstract class TodayRepository {
   Future<int> claimDailyFocusBonus(DateTime day);
 
   Future<List<TodayTaskItem>> loadCandidates();
+  Future<PeriodJobStats> loadJobStats();
   Future<SavedDailyFocus?> loadSavedFocus(DateTime day);
   Future<void> saveCustomFocus(DateTime day, List<String> cardIds);
   Future<void> resetCustomFocus(DateTime day);
@@ -163,6 +164,77 @@ class SupabaseTodayRepository implements TodayRepository {
   }
 
   @override
+  Future<PeriodJobStats> loadJobStats() async {
+    final now = DateTime.now();
+    final startOfWeek = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - 1));
+    final startOfMonth = DateTime(now.year, now.month, 1);
+
+    final memberRows = await _client
+        .from('board_members')
+        .select('board_id')
+        .eq('user_id', currentUserId);
+    final boardIds = memberRows.map((r) => r['board_id'] as String).toList();
+    if (boardIds.isEmpty) {
+      const zero = JobCounters(todoCount: 0, doingCount: 0, doneCount: 0);
+      return const PeriodJobStats(week: zero, month: zero);
+    }
+
+    final listRows = await _client
+        .from('lists')
+        .select('id, kind')
+        .inFilter('board_id', boardIds);
+    final kindByList = {
+      for (final r in listRows)
+        r['id'] as String: ListKind.fromDb(r['kind'] as String?),
+    };
+    if (kindByList.isEmpty) {
+      const zero = JobCounters(todoCount: 0, doingCount: 0, doneCount: 0);
+      return const PeriodJobStats(week: zero, month: zero);
+    }
+
+    final cardRows = await _client
+        .from('cards')
+        .select('list_id, completed_at')
+        .inFilter('list_id', kindByList.keys.toList());
+
+    var todo = 0;
+    var doing = 0;
+    var doneWeek = 0;
+    var doneMonth = 0;
+
+    for (final row in cardRows) {
+      final kind = kindByList[row['list_id'] as String] ?? ListKind.todo;
+      final completedStr = row['completed_at'] as String?;
+      if (completedStr != null || kind == ListKind.done) {
+        final completedAt = completedStr != null
+            ? DateTime.tryParse(completedStr)?.toLocal()
+            : now;
+        if (completedAt != null) {
+          if (!completedAt.isBefore(startOfWeek)) doneWeek++;
+          if (!completedAt.isBefore(startOfMonth)) doneMonth++;
+        }
+      } else if (kind == ListKind.doing) {
+        doing++;
+      } else {
+        todo++;
+      }
+    }
+
+    return PeriodJobStats(
+      week: JobCounters(todoCount: todo, doingCount: doing, doneCount: doneWeek),
+      month: JobCounters(
+        todoCount: todo,
+        doingCount: doing,
+        doneCount: doneMonth,
+      ),
+    );
+  }
+
+  @override
   Future<SavedDailyFocus?> loadSavedFocus(DateTime day) async {
     final row = await _client
         .from('daily_focus')
@@ -303,6 +375,34 @@ class InMemoryTodayRepository implements TodayRepository {
       }
     }
     return items;
+  }
+
+  @override
+  Future<PeriodJobStats> loadJobStats() async {
+    final boards = await _boardsRepo.listBoards();
+    var todo = 0;
+    var doing = 0;
+    var done = 0;
+    for (final b in boards) {
+      final detail = await _boardsRepo.loadBoardDetail(b.id);
+      for (final l in detail.lists) {
+        for (final c in l.cards) {
+          if (c.isCompleted || l.kind == ListKind.done) {
+            done++;
+          } else if (l.kind == ListKind.doing) {
+            doing++;
+          } else {
+            todo++;
+          }
+        }
+      }
+    }
+    final counters = JobCounters(
+      todoCount: todo,
+      doingCount: doing,
+      doneCount: done,
+    );
+    return PeriodJobStats(week: counters, month: counters);
   }
 
   @override

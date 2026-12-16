@@ -33,6 +33,24 @@ final xpHistoryProvider = FutureProvider<List<XpEventEntry>>((ref) async {
   return ref.watch(todayRepositoryProvider).loadRecentXpEvents();
 });
 
+final jobStatsProvider = FutureProvider<PeriodJobStats>((ref) async {
+  // Recomputa sempre que o plano do dia muda
+  ref.watch(dailyFocusPlanProvider);
+  return ref.watch(todayRepositoryProvider).loadJobStats();
+});
+
+/// Modo calmo (baixa estimulação sensorial): desativa animações líquidas e tremor do boss.
+final calmModeProvider = NotifierProvider<CalmModeNotifier, bool>(
+  CalmModeNotifier.new,
+);
+
+class CalmModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setEnabled(bool enabled) => state = enabled;
+}
+
 final dailyFocusPlanProvider = FutureProvider<DailyFocusPlan>((ref) async {
   final repo = ref.watch(todayRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);
