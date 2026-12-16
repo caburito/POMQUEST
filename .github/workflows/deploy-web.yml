@@ -34,7 +34,7 @@ jobs:
         run: flutter test
 
       - name: Build Flutter Web
-        run: flutter build web --release --base-href /POMQUEST/
+        run: flutter build web --release --base-href /POMQUEST/ --pwa-strategy=none
 
       - name: SPA fallback for GitHub Pages
         run: cp build/web/index.html build/web/404.html
