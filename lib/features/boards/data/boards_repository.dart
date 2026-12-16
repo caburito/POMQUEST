@@ -174,7 +174,7 @@ class SupabaseBoardsRepository implements BoardsRepository {
             'completed_at, position, pomodoros_completed, cover_attachment_id, '
             'checklist_items(id, card_id, text, done, position), '
             'card_assignees(user_id), '
-            'card_attachments(id, card_id, board_id, file_name, mime_type, size_bytes, storage_path, is_image)',
+            'card_attachments!card_attachments_card_id_fkey(id, card_id, board_id, file_name, mime_type, size_bytes, storage_path, is_image)',
           )
           .inFilter('list_id', listIds)
           .order('position', ascending: true);

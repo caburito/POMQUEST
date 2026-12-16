@@ -25,15 +25,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   bool _introDismissing = false;
   Timer? _introTimer;
   _HomePeriod _period = _HomePeriod.month;
+  late final IntroOverlayActiveNotifier _introNotifier;
 
   @override
   void initState() {
     super.initState();
+    _introNotifier = ref.read(introOverlayActiveProvider.notifier);
     final todayKey = RitualSeenDayNotifier.todayKey();
     final alreadySeen = ref.read(ritualSeenDayProvider) == todayKey;
     final calmMode = ref.read(calmModeProvider);
     if (!alreadySeen && !calmMode) {
       _introOverlayVisible = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _introOverlayVisible) _introNotifier.setActive(true);
+      });
       _introTimer = Timer(const Duration(milliseconds: 1550), _dismissIntro);
     }
   }
@@ -41,6 +46,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void dispose() {
     _introTimer?.cancel();
+    Future.microtask(() => _introNotifier.setActive(false));
     super.dispose();
   }
 
@@ -63,6 +69,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           _introOverlayVisible = false;
           _introDismissing = false;
         });
+        _introNotifier.setActive(false);
       }
     });
   }
@@ -89,9 +96,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     final now = DateTime.now();
     final dailyMessage = DailyMessages.forDay(now);
-    final userName = (profile?.name.trim().isNotEmpty ?? false)
-        ? profile!.name.trim().split(' ').first
-        : 'Viajante';
+    final rawName = profile?.name.trim() ?? '';
+    final userName = rawName.isNotEmpty ? rawName.split(' ').first : '';
 
     return Stack(
       children: [
@@ -262,7 +268,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             ),
                             children: [
                               TextSpan(
-                                text: 'Olá, $userName.\n',
+                                text: userName.isNotEmpty
+                                    ? 'Olá, $userName.\n'
+                                    : 'Olá.\n',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -333,19 +341,18 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     offset: Offset(0, (1 - value) * 30),
                     child: Opacity(opacity: value, child: child),
                   ),
-                  child: InkWell(
+                  child: Material(
+                    color: AppColors.editorialYellow,
                     borderRadius: BorderRadius.circular(28),
-                    onTap: () => context.push('/profile'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.editorialYellow,
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      child: Row(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => context.push('/profile'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        child: Row(
                         children: [
                           Expanded(
                             child: Column(
@@ -414,6 +421,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ),
                   ),
                 ),
+                ),
                 const SizedBox(height: 8),
 
                 // 3) Bloco Azul Suave — Seletor Semana/Mês + Progresso + abre Estatísticas
@@ -427,18 +435,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     offset: Offset(0, (1 - value) * 36),
                     child: Opacity(opacity: value, child: child),
                   ),
-                  child: InkWell(
+                  child: Material(
+                    color: AppColors.editorialBlue,
                     borderRadius: BorderRadius.circular(34),
-                    onTap: () => context.push(
-                      '/stats?period=${_period == _HomePeriod.week ? 'week' : 'month'}',
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
-                      decoration: BoxDecoration(
-                        color: AppColors.editorialBlue,
-                        borderRadius: BorderRadius.circular(34),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => context.push(
+                        '/stats?period=${_period == _HomePeriod.week ? 'week' : 'month'}',
                       ),
-                      child: Column(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -535,6 +542,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ),
                   ),
                 ),
+                ),
               ],
             ),
           ),
@@ -588,7 +596,7 @@ class _FullScreenCalmHello extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Olá, $userName',
+                      userName.isNotEmpty ? 'Olá, $userName' : 'Olá',
                       style: text.displayMedium?.copyWith(
                         color: AppColors.textOnCard,
                         fontWeight: FontWeight.w700,
@@ -685,21 +693,21 @@ class _PeriodPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.textOnCard : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppColors.textOnCard,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
+    return Material(
+      color: selected ? AppColors.textOnCard : Colors.transparent,
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : AppColors.textOnCard,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),

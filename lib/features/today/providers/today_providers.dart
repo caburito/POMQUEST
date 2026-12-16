@@ -51,6 +51,23 @@ class CalmModeNotifier extends Notifier<bool> {
   void setEnabled(bool enabled) => state = enabled;
 }
 
+/// Verdadeiro enquanto a tela calma inicial ("Olá") está ocupando 100% da tela,
+/// ocultando menus e o FAB do Pomodoro no AppShell.
+final introOverlayActiveProvider =
+    NotifierProvider<IntroOverlayActiveNotifier, bool>(
+      IntroOverlayActiveNotifier.new,
+    );
+
+class IntroOverlayActiveNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setActive(bool active) {
+    if (!ref.mounted) return;
+    if (state != active) state = active;
+  }
+}
+
 final dailyFocusPlanProvider = FutureProvider<DailyFocusPlan>((ref) async {
   final repo = ref.watch(todayRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);

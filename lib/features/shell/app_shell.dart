@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,8 +6,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../offline/widgets/offline_status_banner.dart';
 import '../pomodoro/widgets/pomodoro_floating_button.dart';
+import '../today/providers/today_providers.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
@@ -37,9 +39,10 @@ class AppShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
-    const fab = PomodoroFloatingButton();
+    final introActive = ref.watch(introOverlayActiveProvider);
+    final fab = introActive ? null : const PomodoroFloatingButton();
 
     if (isWide) {
       return Scaffold(
@@ -47,42 +50,44 @@ class AppShell extends StatelessWidget {
         floatingActionButton: fab,
         body: Row(
           children: [
-            NavigationRail(
-              backgroundColor: AppColors.editorialBg,
-              selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: _onSelect,
-              labelType: NavigationRailLabelType.all,
-              indicatorColor: AppColors.editorialLight,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: IconButton(
-                  tooltip: 'Perfil & Configurações',
-                  onPressed: () => context.push('/profile'),
-                  icon: const Icon(
-                    Icons.person_outline_rounded,
-                    color: AppColors.editorialLight,
-                    size: 26,
+            if (!introActive) ...[
+              NavigationRail(
+                backgroundColor: AppColors.editorialBg,
+                selectedIndex: navigationShell.currentIndex,
+                onDestinationSelected: _onSelect,
+                labelType: NavigationRailLabelType.all,
+                indicatorColor: AppColors.editorialLight,
+                leading: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: IconButton(
+                    tooltip: 'Perfil & Configurações',
+                    onPressed: () => context.push('/profile'),
+                    icon: const Icon(
+                      Icons.person_outline_rounded,
+                      color: AppColors.editorialLight,
+                      size: 26,
+                    ),
                   ),
                 ),
-              ),
-              destinations: [
-                for (final d in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon, color: AppColors.textSecondary),
-                    selectedIcon: Icon(
-                      d.selectedIcon,
-                      color: AppColors.textOnCard,
+                destinations: [
+                  for (final d in _destinations)
+                    NavigationRailDestination(
+                      icon: Icon(d.icon, color: AppColors.textSecondary),
+                      selectedIcon: Icon(
+                        d.selectedIcon,
+                        color: AppColors.textOnCard,
+                      ),
+                      label: Text(d.label),
                     ),
-                    label: Text(d.label),
-                  ),
-              ],
-            ),
-            const VerticalDivider(width: 1, color: AppColors.outline),
+                ],
+              ),
+              const VerticalDivider(width: 1, color: AppColors.outline),
+            ],
             Expanded(
               child: SafeArea(
                 child: Column(
                   children: [
-                    const OfflineStatusBanner(),
+                    if (!introActive) const OfflineStatusBanner(),
                     Expanded(child: navigationShell),
                   ],
                 ),
@@ -96,19 +101,23 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.editorialBg,
       body: SafeArea(
+        top: !introActive,
+        bottom: !introActive,
         child: Column(
           children: [
-            const OfflineStatusBanner(),
+            if (!introActive) const OfflineStatusBanner(),
             Expanded(child: navigationShell),
           ],
         ),
       ),
       floatingActionButton: fab,
-      bottomNavigationBar: _EditorialBottomBar(
-        selectedIndex: navigationShell.currentIndex,
-        destinations: _destinations,
-        onSelect: _onSelect,
-      ),
+      bottomNavigationBar: introActive
+          ? null
+          : _EditorialBottomBar(
+              selectedIndex: navigationShell.currentIndex,
+              destinations: _destinations,
+              onSelect: _onSelect,
+            ),
     );
   }
 }

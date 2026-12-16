@@ -356,17 +356,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             )
           else
             for (final item in selectedTasks) ...[
-              InteractiveQuestCard(
-                card: item.card,
-                boardId: item.boardId,
-                onOpen: () => context.push(
-                  '/boards/${item.boardId}/cards/${item.card.id}',
-                ),
-                child: TodayFocusCardTile(
-                  item: item,
-                  today: today,
-                  onTap: () => context.push(
+              SizedBox(
+                width: double.infinity,
+                child: InteractiveQuestCard(
+                  card: item.card,
+                  boardId: item.boardId,
+                  onOpen: () => context.push(
                     '/boards/${item.boardId}/cards/${item.card.id}',
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: TodayFocusCardTile(
+                      item: item,
+                      today: today,
+                      onTap: () => context.push(
+                        '/boards/${item.boardId}/cards/${item.card.id}',
+                      ),
+                    ),
                   ),
                 ),
               ),
