@@ -21,4 +21,10 @@ abstract final class AppColors {
   static const raid = Color(0xFFC9A7F5); // lilás · estandarte
   static const xp = Color(0xFFFFB547); // âmbar
   static const danger = Color(0xFFFF8A7A);
+
+  // Paleta editorial suave (referência visual + conforto sensorial TDAH/autismo)
+  static const editorialBg = Color(0xFF141518);
+  static const editorialLight = Color(0xFFF5F4F0);
+  static const editorialYellow = Color(0xFFFDE896);
+  static const editorialBlue = Color(0xFFBCEEF8);
 }

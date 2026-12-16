@@ -28,10 +28,9 @@ void main() {
       // XP inicial no card amarelo = 35 XP
       expect(find.text('Nível 1 · 35 XP'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Responder e-mail do orientador'),
-        250,
-      );
+      // Vai para a aba Tarefas (abre direto na lista)
+      await tester.tap(find.bySemanticsLabel('Tarefas'));
+      await tester.pumpAndSettle();
 
       // Arrasta para a direita o card "Responder e-mail do orientador" (urgência média = +20 XP)
       await tester.drag(
@@ -54,7 +53,9 @@ void main() {
       await tester.tap(find.text('Desfazer'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Nível 1 · 35 XP'), -250);
+      // Volta para a Home e confirma estorno para 35 XP
+      await tester.tap(find.bySemanticsLabel('Home'));
+      await tester.pumpAndSettle();
       expect(find.text('Nível 1 · 35 XP'), findsOneWidget);
     },
   );
@@ -71,10 +72,8 @@ void main() {
       await tester.tap(find.text('Pular'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Responder e-mail do orientador'),
-        250,
-      );
+      await tester.tap(find.bySemanticsLabel('Tarefas'));
+      await tester.pumpAndSettle();
 
       await tester.fling(
         find.text('Responder e-mail do orientador'),
@@ -109,10 +108,8 @@ void main() {
       await tester.tap(find.text('Pular'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Responder e-mail do orientador'),
-        250,
-      );
+      await tester.tap(find.bySemanticsLabel('Tarefas'));
+      await tester.pumpAndSettle();
 
       await tester.longPress(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();

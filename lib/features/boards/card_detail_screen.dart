@@ -77,9 +77,11 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
     super.initState();
     _openCardNotifier = ref.read(openCardContextProvider.notifier);
     _titleFocus.addListener(() {
+      if (mounted) setState(() {});
       if (!_titleFocus.hasFocus) _saveInlineFieldsIfChanged();
     });
     _descFocus.addListener(() {
+      if (mounted) setState(() {});
       if (!_descFocus.hasFocus) _saveInlineFieldsIfChanged();
     });
   }
@@ -151,6 +153,21 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
     await ref
         .read(boardsRepositoryProvider)
         .addChecklistItem(cardId: card.id, text: text);
+    ref.invalidate(boardDetailProvider(widget.boardId));
+    ref.invalidate(dailyFocusPlanProvider);
+  }
+
+  /// Combate a paralisia inicial (TDAH): cria 3 micro-passos editáveis em 1 toque.
+  Future<void> _createStarterMicroSteps(QuestCard card) async {
+    final repo = ref.read(boardsRepositoryProvider);
+    const steps = [
+      'Abrir o material e revisar em 2 min',
+      'Fazer a primeira parte sem buscar perfeição (10 min)',
+      'Revisar o essencial e finalizar',
+    ];
+    for (final s in steps) {
+      await repo.addChecklistItem(cardId: card.id, text: s);
+    }
     ref.invalidate(boardDetailProvider(widget.boardId));
     ref.invalidate(dailyFocusPlanProvider);
   }
@@ -521,49 +538,182 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                         ),
                       ),
                     ],
-                    // Título editável ao tocar (sem botão de lápis)
-                    TextField(
-                      controller: _titleCtrl,
-                      focusNode: _titleFocus,
-                      readOnly: !canEdit,
-                      maxLines: null,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _saveInlineFieldsIfChanged(),
-                      style: text.headlineMedium?.copyWith(
-                        color: AppColors.textOnCard,
-                        fontWeight: FontWeight.w700,
+                    // Título editável ao tocar (com destaque visual claro ao editar)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: _titleFocus.hasFocus
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: BoxDecoration(
+                        color: _titleFocus.hasFocus
+                            ? Colors.white.withValues(alpha: 0.42)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        border: _titleFocus.hasFocus
+                            ? Border.all(
+                                color: AppColors.textOnCard.withValues(
+                                  alpha: 0.45,
+                                ),
+                                width: 1.4,
+                              )
+                            : null,
                       ),
-                      decoration: const InputDecoration(
-                        filled: false,
-                        border: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                        isDense: true,
-                        hintText: 'Título da tarefa',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_titleFocus.hasFocus)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.edit_rounded,
+                                    size: 13,
+                                    color: AppColors.textOnCard,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Editando título',
+                                    style: text.labelSmall?.copyWith(
+                                      color: AppColors.textOnCard.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  GestureDetector(
+                                    onTap: () => _titleFocus.unfocus(),
+                                    child: Text(
+                                      'Concluir',
+                                      style: text.labelSmall?.copyWith(
+                                        color: AppColors.textOnCard,
+                                        fontWeight: FontWeight.w800,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          TextField(
+                            controller: _titleCtrl,
+                            focusNode: _titleFocus,
+                            readOnly: !canEdit,
+                            maxLines: null,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) {
+                              _saveInlineFieldsIfChanged();
+                              _titleFocus.unfocus();
+                            },
+                            style: text.headlineMedium?.copyWith(
+                              color: AppColors.textOnCard,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            decoration: const InputDecoration(
+                              filled: false,
+                              border: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                              isDense: true,
+                              hintText: 'Título da tarefa',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 8),
-                    // Subtítulo/descrição editável ao tocar
-                    TextField(
-                      controller: _descCtrl,
-                      focusNode: _descFocus,
-                      readOnly: !canEdit,
-                      maxLines: null,
-                      style: text.bodyLarge?.copyWith(
-                        color: AppColors.textOnCard.withValues(alpha: 0.84),
+                    // Subtítulo/descrição editável ao tocar (com destaque visual ao editar)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: _descFocus.hasFocus
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            )
+                          : EdgeInsets.zero,
+                      decoration: BoxDecoration(
+                        color: _descFocus.hasFocus
+                            ? Colors.white.withValues(alpha: 0.42)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        border: _descFocus.hasFocus
+                            ? Border.all(
+                                color: AppColors.textOnCard.withValues(
+                                  alpha: 0.45,
+                                ),
+                                width: 1.4,
+                              )
+                            : null,
                       ),
-                      decoration: InputDecoration(
-                        filled: false,
-                        border: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                        isDense: true,
-                        hintText: canEdit
-                            ? 'Toque para adicionar uma descrição...'
-                            : '',
-                        hintStyle: TextStyle(
-                          color: AppColors.textOnCard.withValues(alpha: 0.45),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_descFocus.hasFocus)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.edit_rounded,
+                                    size: 13,
+                                    color: AppColors.textOnCard,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Editando descrição',
+                                    style: text.labelSmall?.copyWith(
+                                      color: AppColors.textOnCard.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  GestureDetector(
+                                    onTap: () => _descFocus.unfocus(),
+                                    child: Text(
+                                      'Concluir',
+                                      style: text.labelSmall?.copyWith(
+                                        color: AppColors.textOnCard,
+                                        fontWeight: FontWeight.w800,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          TextField(
+                            controller: _descCtrl,
+                            focusNode: _descFocus,
+                            readOnly: !canEdit,
+                            maxLines: null,
+                            style: text.bodyLarge?.copyWith(
+                              color: AppColors.textOnCard.withValues(
+                                alpha: 0.84,
+                              ),
+                            ),
+                            decoration: InputDecoration(
+                              filled: false,
+                              border: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                              isDense: true,
+                              hintText: canEdit
+                                  ? 'Toque para adicionar uma descrição...'
+                                  : '',
+                              hintStyle: TextStyle(
+                                color: AppColors.textOnCard.withValues(
+                                  alpha: 0.45,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -958,6 +1108,14 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       ),
                     ],
                     if (canEdit) ...[
+                      if (currentCard.checklist.isEmpty) ...[
+                        OutlinedButton.icon(
+                          onPressed: () => _createStarterMicroSteps(currentCard),
+                          icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+                          label: const Text('Dividir em 3 passos iniciais'),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       Row(
                         children: [
                           Expanded(

@@ -63,11 +63,9 @@ void main() {
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
 
-      // 2) Rola até o card na Home e abre
-      await tester.scrollUntilVisible(
-        find.text('Responder e-mail do orientador'),
-        250,
-      );
+      // 2) Abre a aba Tarefas (direto na lista) e entra no card
+      await tester.tap(find.bySemanticsLabel('Tarefas'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();
 

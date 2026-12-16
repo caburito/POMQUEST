@@ -9,6 +9,7 @@ import '../../features/calendar/calendar_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/shell/app_shell.dart';
+import '../../features/stats/stats_screen.dart';
 import '../../features/today/today_screen.dart';
 import '../config/supabase_provider.dart';
 
@@ -40,6 +41,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/stats',
+        builder: (context, state) {
+          final period = state.uri.queryParameters['period'] == 'week'
+              ? StatsPeriod.week
+              : StatsPeriod.month;
+          return StatsScreen(initialPeriod: period);
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
