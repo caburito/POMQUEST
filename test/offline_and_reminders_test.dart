@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pomquest/features/boards/data/boards_repository.dart';
@@ -162,6 +164,44 @@ class _FlakyBoardsRepository implements BoardsRepository {
   Future<String> acceptInvite(String token) {
     _check();
     return _inner.acceptInvite(token);
+  }
+
+  @override
+  Future<CardAttachment> uploadAttachment({
+    required String boardId,
+    required String cardId,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required bool isImage,
+  }) {
+    _check();
+    return _inner.uploadAttachment(
+      boardId: boardId,
+      cardId: cardId,
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: mimeType,
+      isImage: isImage,
+    );
+  }
+
+  @override
+  Future<void> deleteAttachment(CardAttachment attachment) {
+    _check();
+    return _inner.deleteAttachment(attachment);
+  }
+
+  @override
+  Future<void> setCardCover({required String cardId, String? attachmentId}) {
+    _check();
+    return _inner.setCardCover(cardId: cardId, attachmentId: attachmentId);
+  }
+
+  @override
+  Future<void> recordPomodoroDamage(String cardId) {
+    _check();
+    return _inner.recordPomodoroDamage(cardId);
   }
 }
 

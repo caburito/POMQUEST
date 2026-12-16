@@ -330,6 +330,17 @@ class PomodoroController extends AsyncNotifier<PomodoroViewState> {
     state = AsyncData(next);
     _syncTickerAndIndicators(next);
 
+    if (session.phase == PomodoroPhase.focus && session.cardId != null) {
+      await ref
+          .read(boardsRepositoryProvider)
+          .recordPomodoroDamage(session.cardId!);
+      final openCard = ref.read(openCardContextProvider);
+      if (openCard != null && openCard.cardId == session.cardId) {
+        ref.invalidate(boardDetailProvider(openCard.boardId));
+      }
+      ref.invalidate(dailyFocusPlanProvider);
+    }
+
     if (earnedXp > 0) {
       ref.invalidate(userProfileProvider);
     }

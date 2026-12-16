@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -69,6 +71,25 @@ abstract class BoardsRepository {
   });
 
   Future<String> acceptInvite(String token);
+
+  Future<CardAttachment> uploadAttachment({
+    required String boardId,
+    required String cardId,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required bool isImage,
+  });
+
+  Future<void> deleteAttachment(CardAttachment attachment);
+
+  Future<void> setCardCover({
+    required String cardId,
+    String? attachmentId,
+  });
+
+  /// Registra localmente o dano de um Pomodoro concluído no card (no Supabase já ocorre na RPC).
+  Future<void> recordPomodoroDamage(String cardId);
 }
 
 class SupabaseBoardsRepository implements BoardsRepository {
@@ -150,15 +171,49 @@ class SupabaseBoardsRepository implements BoardsRepository {
           .from('cards')
           .select(
             'id, list_id, title, description, urgency, due_date, due_time, '
-            'completed_at, position, checklist_items(id, card_id, text, done, position), '
-            'card_assignees(user_id)',
+            'completed_at, position, pomodoros_completed, cover_attachment_id, '
+            'checklist_items(id, card_id, text, done, position), '
+            'card_assignees(user_id), '
+            'card_attachments(id, card_id, board_id, file_name, mime_type, size_bytes, storage_path, is_image)',
           )
           .inFilter('list_id', listIds)
           .order('position', ascending: true);
 
+      final parsedCards = <QuestCard>[];
+      final storagePaths = <String>[];
       for (final row in cardRows) {
         final card = QuestCard.fromJson(row);
-        cardsByList.putIfAbsent(card.listId, () => []).add(card);
+        parsedCards.add(card);
+        for (final att in card.attachments) {
+          if (att.storagePath.isNotEmpty) storagePaths.add(att.storagePath);
+        }
+      }
+
+      final signedByPath = <String, String>{};
+      if (storagePaths.isNotEmpty) {
+        await Future.wait(
+          storagePaths.map((path) async {
+            try {
+              final url = await _client.storage
+                  .from('card-attachments')
+                  .createSignedUrl(path, 3600);
+              if (url.isNotEmpty) signedByPath[path] = url;
+            } catch (_) {}
+          }),
+        );
+      }
+
+      for (final card in parsedCards) {
+        final hydrated = card.attachments.isEmpty
+            ? card
+            : card.copyWith(
+                attachments: card.attachments
+                    .map(
+                      (a) => a.copyWith(signedUrl: signedByPath[a.storagePath]),
+                    )
+                    .toList(),
+              );
+        cardsByList.putIfAbsent(hydrated.listId, () => []).add(hydrated);
       }
     }
 
@@ -433,6 +488,85 @@ class SupabaseBoardsRepository implements BoardsRepository {
       params: {'p_token': token.trim()},
     );
     return boardId as String;
+  }
+
+  @override
+  Future<CardAttachment> uploadAttachment({
+    required String boardId,
+    required String cardId,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required bool isImage,
+  }) async {
+    final sanitized = fileName
+        .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final storagePath = '$boardId/$cardId/${stamp}_$sanitized';
+
+    await _client.storage.from('card-attachments').uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: FileOptions(contentType: mimeType, upsert: false),
+        );
+
+    final row = await _client
+        .from('card_attachments')
+        .insert({
+          'card_id': cardId,
+          'board_id': boardId,
+          'file_name': fileName,
+          'mime_type': mimeType,
+          'size_bytes': bytes.length,
+          'storage_path': storagePath,
+          'is_image': isImage,
+          'uploaded_by': _uid,
+        })
+        .select(
+          'id, card_id, board_id, file_name, mime_type, size_bytes, storage_path, is_image',
+        )
+        .single();
+
+    String? signedUrl;
+    try {
+      signedUrl = await _client.storage
+          .from('card-attachments')
+          .createSignedUrl(storagePath, 3600);
+    } catch (_) {}
+
+    return CardAttachment.fromJson(row, signedUrl: signedUrl);
+  }
+
+  @override
+  Future<void> deleteAttachment(CardAttachment attachment) async {
+    if (attachment.storagePath.isNotEmpty) {
+      try {
+        await _client.storage
+            .from('card-attachments')
+            .remove([attachment.storagePath]);
+      } catch (_) {}
+    }
+    await _client.from('card_attachments').delete().eq('id', attachment.id);
+  }
+
+  @override
+  Future<void> setCardCover({
+    required String cardId,
+    String? attachmentId,
+  }) async {
+    await _client
+        .from('cards')
+        .update({
+          'cover_attachment_id': attachmentId,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', cardId);
+  }
+
+  @override
+  Future<void> recordPomodoroDamage(String cardId) async {
+    // Já incrementado atomicamente pela RPC complete_pomodoro_session no servidor.
   }
 
   String? _formatDate(DateTime? d) {
@@ -899,4 +1033,99 @@ class InMemoryBoardsRepository implements BoardsRepository {
 
   @override
   Future<String> acceptInvite(String token) async => _boards.first.id;
+
+  @override
+  Future<CardAttachment> uploadAttachment({
+    required String boardId,
+    required String cardId,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required bool isImage,
+  }) async {
+    final att = CardAttachment(
+      id: _nextId('att'),
+      cardId: cardId,
+      boardId: boardId,
+      fileName: fileName,
+      mimeType: mimeType,
+      sizeBytes: bytes.length,
+      storagePath: 'local/$boardId/$cardId/$fileName',
+      isImage: isImage,
+      localBytes: bytes,
+    );
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(
+          attachments: [att, ...card.attachments],
+        );
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return att;
+      }
+    }
+    return att;
+  }
+
+  @override
+  Future<void> deleteAttachment(CardAttachment attachment) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere(
+          (c) => c.id == attachment.cardId,
+        );
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(
+          attachments:
+              card.attachments.where((a) => a.id != attachment.id).toList(),
+          clearCoverAttachmentId: card.coverAttachmentId == attachment.id,
+        );
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> setCardCover({
+    required String cardId,
+    String? attachmentId,
+  }) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(
+          coverAttachmentId: attachmentId,
+          clearCoverAttachmentId: attachmentId == null,
+        );
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> recordPomodoroDamage(String cardId) async {
+    for (final lists in _listsByBoard.values) {
+      for (var i = 0; i < lists.length; i++) {
+        final cIdx = lists[i].cards.indexWhere((c) => c.id == cardId);
+        if (cIdx == -1) continue;
+        final card = lists[i].cards[cIdx];
+        final nextCards = [...lists[i].cards];
+        nextCards[cIdx] = card.copyWith(
+          pomodorosCompleted: card.pomodorosCompleted + 1,
+        );
+        lists[i] = lists[i].copyWith(cards: nextCards);
+        return;
+      }
+    }
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../boards/data/boards_repository.dart';
@@ -259,4 +261,35 @@ class OfflineResilientBoardsRepository implements BoardsRepository {
 
   @override
   Future<String> acceptInvite(String token) => remote.acceptInvite(token);
+
+  @override
+  Future<CardAttachment> uploadAttachment({
+    required String boardId,
+    required String cardId,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required bool isImage,
+  }) => remote.uploadAttachment(
+    boardId: boardId,
+    cardId: cardId,
+    fileName: fileName,
+    bytes: bytes,
+    mimeType: mimeType,
+    isImage: isImage,
+  );
+
+  @override
+  Future<void> deleteAttachment(CardAttachment attachment) =>
+      remote.deleteAttachment(attachment);
+
+  @override
+  Future<void> setCardCover({
+    required String cardId,
+    String? attachmentId,
+  }) => remote.setCardCover(cardId: cardId, attachmentId: attachmentId);
+
+  @override
+  Future<void> recordPomodoroDamage(String cardId) =>
+      remote.recordPomodoroDamage(cardId);
 }

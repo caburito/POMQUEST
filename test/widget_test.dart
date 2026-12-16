@@ -67,7 +67,7 @@ void main() {
       await tester.tap(find.text('Entregar apresentação do projeto'));
       await tester.pumpAndSettle();
 
-      expect(find.text('HP da tarefa'), findsOneWidget);
+      expect(find.textContaining('HP da tarefa'), findsOneWidget);
       expect(find.text('Passos (Checklist)'), findsOneWidget);
       expect(find.text('Anexos'), findsOneWidget);
     },

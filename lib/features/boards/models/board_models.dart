@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -152,6 +154,72 @@ class ChecklistItem {
   }
 }
 
+class CardAttachment {
+  const CardAttachment({
+    required this.id,
+    required this.cardId,
+    required this.boardId,
+    required this.fileName,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.storagePath,
+    required this.isImage,
+    this.signedUrl,
+    this.localBytes,
+  });
+
+  final String id;
+  final String cardId;
+  final String boardId;
+  final String fileName;
+  final String mimeType;
+  final int sizeBytes;
+  final String storagePath;
+  final bool isImage;
+  final String? signedUrl;
+  final Uint8List? localBytes;
+
+  String get formattedSize {
+    if (sizeBytes < 1024) return '$sizeBytes B';
+    if (sizeBytes < 1024 * 1024) {
+      return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  CardAttachment copyWith({String? signedUrl, Uint8List? localBytes}) {
+    return CardAttachment(
+      id: id,
+      cardId: cardId,
+      boardId: boardId,
+      fileName: fileName,
+      mimeType: mimeType,
+      sizeBytes: sizeBytes,
+      storagePath: storagePath,
+      isImage: isImage,
+      signedUrl: signedUrl ?? this.signedUrl,
+      localBytes: localBytes ?? this.localBytes,
+    );
+  }
+
+  factory CardAttachment.fromJson(
+    Map<String, dynamic> json, {
+    String? signedUrl,
+  }) {
+    return CardAttachment(
+      id: json['id'] as String,
+      cardId: json['card_id'] as String,
+      boardId: json['board_id'] as String,
+      fileName: (json['file_name'] as String?) ?? 'arquivo',
+      mimeType: (json['mime_type'] as String?) ?? 'application/octet-stream',
+      sizeBytes: ((json['size_bytes'] as num?) ?? 0).toInt(),
+      storagePath: (json['storage_path'] as String?) ?? '',
+      isImage: (json['is_image'] as bool?) ?? false,
+      signedUrl: signedUrl,
+    );
+  }
+}
+
 class QuestCard {
   const QuestCard({
     required this.id,
@@ -165,6 +233,9 @@ class QuestCard {
     this.position = 0,
     this.assigneeIds = const [],
     this.checklist = const [],
+    this.pomodorosCompleted = 0,
+    this.coverAttachmentId,
+    this.attachments = const [],
   });
 
   final String id;
@@ -178,6 +249,9 @@ class QuestCard {
   final double position;
   final List<String> assigneeIds;
   final List<ChecklistItem> checklist;
+  final int pomodorosCompleted;
+  final String? coverAttachmentId;
+  final List<CardAttachment> attachments;
 
   bool get isRaid => assigneeIds.length >= 2;
   bool get isCompleted => completedAt != null;
@@ -185,6 +259,15 @@ class QuestCard {
   Color get cardColor => isRaid ? AppColors.raid : urgency.color;
   IconData get badgeIcon => isRaid ? Icons.flag_outlined : urgency.icon;
   String get badgeLabel => isRaid ? 'Raid' : urgency.label;
+
+  /// Capa ativa do card (somente se existir um anexo de imagem correspondente).
+  CardAttachment? get coverAttachment {
+    if (coverAttachmentId == null) return null;
+    for (final att in attachments) {
+      if (att.id == coverAttachmentId && att.isImage) return att;
+    }
+    return null;
+  }
 
   /// Primeiro item não concluído do checklist (próximo passo em destaque).
   ChecklistItem? get nextStep {
@@ -195,6 +278,48 @@ class QuestCard {
   }
 
   int get completedChecklistCount => checklist.where((i) => i.done).length;
+
+  /// HP híbrido (Opção 1): Checklist + Pomodoros concluídos.
+  /// - Concluída = 0% HP.
+  /// - Com checklist: cada passo concluído reduz proporcionalmente, e cada Pomodoro
+  ///   causa dano adicional (+8%, até +25%) sem zerar enquanto houver passos pendentes.
+  /// - Sem checklist: cada Pomodoro reduz o HP conforme a urgência (Baixa 50%,
+  ///   Média 34%, Alta 25%), limitado a 95% de dano até concluir a tarefa.
+  double get hpRatio {
+    if (isCompleted) return 0.0;
+    if (checklist.isNotEmpty) {
+      final done = completedChecklistCount;
+      if (done >= checklist.length) return 0.0;
+      final checklistDamage = done / checklist.length;
+      final pomoBonus = (pomodorosCompleted * 0.08).clamp(0.0, 0.25);
+      final totalDamage = (checklistDamage + pomoBonus).clamp(0.0, 0.95);
+      return (1.0 - totalDamage).clamp(0.05, 1.0);
+    }
+    final perPomo = switch (urgency) {
+      CardUrgency.low => 0.50,
+      CardUrgency.medium => 0.34,
+      CardUrgency.high => 0.25,
+    };
+    final totalDamage = (pomodorosCompleted * perPomo).clamp(0.0, 0.95);
+    return (1.0 - totalDamage).clamp(0.05, 1.0);
+  }
+
+  int get hpPercent => (hpRatio * 100).round();
+
+  String get hpSummaryLabel {
+    if (isCompleted) return 'Concluída';
+    final parts = <String>[];
+    if (checklist.isNotEmpty) {
+      parts.add('$completedChecklistCount/${checklist.length} passos');
+    }
+    if (pomodorosCompleted > 0) {
+      parts.add(
+        '$pomodorosCompleted ${pomodorosCompleted == 1 ? 'foco' : 'focos'}',
+      );
+    }
+    if (parts.isEmpty) return 'Pronta para começar';
+    return parts.join(' · ');
+  }
 
   QuestCard copyWith({
     String? listId,
@@ -210,6 +335,10 @@ class QuestCard {
     double? position,
     List<String>? assigneeIds,
     List<ChecklistItem>? checklist,
+    int? pomodorosCompleted,
+    String? coverAttachmentId,
+    bool clearCoverAttachmentId = false,
+    List<CardAttachment>? attachments,
   }) {
     return QuestCard(
       id: id,
@@ -223,6 +352,11 @@ class QuestCard {
       position: position ?? this.position,
       assigneeIds: assigneeIds ?? this.assigneeIds,
       checklist: checklist ?? this.checklist,
+      pomodorosCompleted: pomodorosCompleted ?? this.pomodorosCompleted,
+      coverAttachmentId: clearCoverAttachmentId
+          ? null
+          : (coverAttachmentId ?? this.coverAttachmentId),
+      attachments: attachments ?? this.attachments,
     );
   }
 
@@ -238,6 +372,12 @@ class QuestCard {
     final assignees = rawAssignees
         .whereType<Map<String, dynamic>>()
         .map((e) => e['user_id'] as String)
+        .toList();
+
+    final rawAttachments = (json['card_attachments'] as List?) ?? const [];
+    final attachments = rawAttachments
+        .whereType<Map<String, dynamic>>()
+        .map(CardAttachment.fromJson)
         .toList();
 
     DateTime? dueDate;
@@ -275,6 +415,9 @@ class QuestCard {
       position: ((json['position'] as num?) ?? 0).toDouble(),
       assigneeIds: assignees,
       checklist: items,
+      pomodorosCompleted: ((json['pomodoros_completed'] as num?) ?? 0).toInt(),
+      coverAttachmentId: json['cover_attachment_id'] as String?,
+      attachments: attachments,
     );
   }
 }

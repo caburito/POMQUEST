@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pomquest/features/boards/data/boards_repository.dart';
+import 'package:pomquest/features/boards/models/board_models.dart';
 import 'package:pomquest/main.dart';
 
 void main() {
@@ -113,8 +117,72 @@ void main() {
       await tester.longPress(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();
 
-      expect(find.text('HP da tarefa'), findsOneWidget);
+      expect(find.textContaining('HP da tarefa'), findsOneWidget);
       expect(find.text('Passos (Checklist)'), findsOneWidget);
     },
   );
+
+  test('HP híbrido combina checklist e pomodoros concluídos sem zerar antes da hora', () {
+    // Sem checklist, urgência média: cada Pomodoro causa 34% de dano (cap 95%)
+    const noChecklist0 = QuestCard(
+      id: 'c1',
+      listId: 'l1',
+      title: 'Estudar',
+      urgency: CardUrgency.medium,
+      pomodorosCompleted: 0,
+    );
+    expect(noChecklist0.hpPercent, 100);
+
+    final noChecklist1 = noChecklist0.copyWith(pomodorosCompleted: 1);
+    expect(noChecklist1.hpPercent, 66);
+    expect(noChecklist1.hpSummaryLabel, '1 foco');
+
+    final noChecklist4 = noChecklist0.copyWith(pomodorosCompleted: 4);
+    expect(noChecklist4.hpPercent, 5); // mínimo 5% até concluir
+
+    // Com checklist (1/2 feitos = 50%) + 1 pomodoro (+8%) = 42% HP restante
+    const withChecklist = QuestCard(
+      id: 'c2',
+      listId: 'l1',
+      title: 'Apresentação',
+      pomodorosCompleted: 1,
+      checklist: [
+        ChecklistItem(id: 'i1', cardId: 'c2', text: 'A', done: true, position: 1),
+        ChecklistItem(id: 'i2', cardId: 'c2', text: 'B', done: false, position: 2),
+      ],
+    );
+    expect(withChecklist.hpPercent, 42);
+    expect(withChecklist.hpSummaryLabel, '1/2 passos · 1 foco');
+
+    // Concluída = 0% HP
+    final done = withChecklist.copyWith(completedAt: DateTime.now());
+    expect(done.hpPercent, 0);
+  });
+
+  test('anexos e capa persistem no repositório em memória e atualizam ao remover', () async {
+    final repo = InMemoryBoardsRepository();
+    final detailBefore = await repo.loadBoardDetail('preview-board-1');
+    final card = detailBefore.lists.first.cards.first;
+
+    final att = await repo.uploadAttachment(
+      boardId: 'preview-board-1',
+      cardId: card.id,
+      fileName: 'capa.png',
+      bytes: Uint8List.fromList([137, 80, 78, 71]),
+      mimeType: 'image/png',
+      isImage: true,
+    );
+    await repo.setCardCover(cardId: card.id, attachmentId: att.id);
+
+    final detailAfter = await repo.loadBoardDetail('preview-board-1');
+    final updated = detailAfter.lists.first.cards.firstWhere((c) => c.id == card.id);
+    expect(updated.attachments.length, 1);
+    expect(updated.coverAttachment?.id, att.id);
+
+    await repo.deleteAttachment(att);
+    final detailRemoved = await repo.loadBoardDetail('preview-board-1');
+    final cleaned = detailRemoved.lists.first.cards.firstWhere((c) => c.id == card.id);
+    expect(cleaned.attachments, isEmpty);
+    expect(cleaned.coverAttachment, isNull);
+  });
 }

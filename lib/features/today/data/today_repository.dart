@@ -136,7 +136,8 @@ class SupabaseTodayRepository implements TodayRepository {
         .from('cards')
         .select(
           'id, list_id, title, description, urgency, due_date, due_time, '
-          'completed_at, position, checklist_items(id, card_id, text, done, position), '
+          'completed_at, position, pomodoros_completed, cover_attachment_id, '
+          'checklist_items(id, card_id, text, done, position), '
           'card_assignees(user_id)',
         )
         .inFilter('list_id', activeListIds)

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,58 +11,35 @@ import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
 
-class _CardAttachmentItem {
-  const _CardAttachmentItem({
-    required this.id,
-    required this.name,
-    required this.isImage,
-    required this.accent,
-  });
+const _maxAttachmentBytes = 15 * 1024 * 1024; // 15 MB
 
-  final String id;
-  final String name;
-  final bool isImage;
-  final Color accent;
+String _inferMimeType(String fileName) {
+  final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+  return switch (ext) {
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'webp' => 'image/webp',
+    'gif' => 'image/gif',
+    'pdf' => 'application/pdf',
+    'txt' => 'text/plain',
+    'md' => 'text/markdown',
+    'json' => 'application/json',
+    'csv' => 'text/csv',
+    'zip' => 'application/zip',
+    'doc' => 'application/msword',
+    'docx' =>
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xls' => 'application/vnd.ms-excel',
+    'xlsx' =>
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    _ => 'application/octet-stream',
+  };
 }
 
-/// Armazena anexos/capa placeholder por cardId enquanto o Supabase Storage entra na Etapa 2.
-final _cardAttachmentsProvider =
-    NotifierProvider<
-      _CardAttachmentsNotifier,
-      Map<String, List<_CardAttachmentItem>>
-    >(_CardAttachmentsNotifier.new);
-
-class _CardAttachmentsNotifier
-    extends Notifier<Map<String, List<_CardAttachmentItem>>> {
-  @override
-  Map<String, List<_CardAttachmentItem>> build() => const {};
-
-  void add(String cardId, _CardAttachmentItem item) {
-    final current = state[cardId] ?? const [];
-    state = {...state, cardId: [...current, item]};
-  }
-
-  void remove(String cardId, String itemId) {
-    final current = state[cardId] ?? const [];
-    state = {
-      ...state,
-      cardId: current.where((e) => e.id != itemId).toList(),
-    };
-  }
-}
-
-final _cardCoverProvider =
-    NotifierProvider<_CardCoverNotifier, Map<String, _CardAttachmentItem?>>(
-      _CardCoverNotifier.new,
-    );
-
-class _CardCoverNotifier extends Notifier<Map<String, _CardAttachmentItem?>> {
-  @override
-  Map<String, _CardAttachmentItem?> build() => const {};
-
-  void setCover(String cardId, _CardAttachmentItem? item) {
-    state = {...state, cardId: item};
-  }
+bool _isImageMimeOrExt(String fileName, String mimeType) {
+  if (mimeType.startsWith('image/')) return true;
+  final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+  return const {'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'}.contains(ext);
 }
 
 class CardDetailScreen extends ConsumerStatefulWidget {
@@ -92,6 +70,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
   String? _syncedCardId;
   String _lastSavedTitle = '';
   String _lastSavedDesc = '';
+  bool _uploadingAttachment = false;
 
   @override
   void initState() {
@@ -177,29 +156,13 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
   }
 
   Future<void> _showAddAttachmentSheet(QuestCard card) async {
-    const presets = [
-      (
-        name: 'Referência visual.png',
-        isImage: true,
-        accent: Color(0xFF6B8CFF),
-      ),
-      (
-        name: 'Capa do projeto.jpg',
-        isImage: true,
-        accent: Color(0xFFFF8F6B),
-      ),
-      (
-        name: 'Briefing_notas.pdf',
-        isImage: false,
-        accent: Color(0xFF8EE6B5),
-      ),
-    ];
-
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadii.sheet),
+        ),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -208,38 +171,145 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Anexar imagem ou arquivo', style: Theme.of(ctx).textTheme.titleLarge),
+              Text(
+                'Anexar imagem ou arquivo',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
               const SizedBox(height: 4),
               const Text(
-                'Placeholders prontos para testar capa e anexos (upload real via Storage na próxima etapa).',
+                'Até 15 MB por arquivo. Imagens podem ser usadas como capa ao abrir o card.',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 14),
-              for (final p in presets)
-                ListTile(
-                  leading: Icon(
-                    p.isImage
-                        ? Icons.image_outlined
-                        : Icons.insert_drive_file_outlined,
-                    color: p.accent,
-                  ),
-                  title: Text(p.name),
-                  subtitle: Text(p.isImage ? 'Imagem (pode virar capa)' : 'Arquivo'),
-                  onTap: () {
-                    final item = _CardAttachmentItem(
-                      id: 'att-${DateTime.now().microsecondsSinceEpoch}',
-                      name: p.name,
-                      isImage: p.isImage,
-                      accent: p.accent,
-                    );
-                    ref.read(_cardAttachmentsProvider.notifier).add(card.id, item);
-                    Navigator.of(ctx).pop();
-                  },
+              ListTile(
+                leading: const Icon(
+                  Icons.image_outlined,
+                  color: AppColors.raid,
                 ),
+                title: const Text('Escolher imagem'),
+                subtitle: const Text('PNG, JPG, WEBP — pode virar capa'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickAndUploadAttachment(card, imagesOnly: true);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.attach_file_rounded,
+                  color: AppColors.urgencyLow,
+                ),
+                title: const Text('Escolher arquivo'),
+                subtitle: const Text('PDF, documentos, planilhas ou outros'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickAndUploadAttachment(card, imagesOnly: false);
+                },
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _pickAndUploadAttachment(
+    QuestCard card, {
+    required bool imagesOnly,
+  }) async {
+    if (_uploadingAttachment) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      final file = await FilePicker.pickFile(
+        type: imagesOnly ? FileType.image : FileType.any,
+      );
+      if (file == null) return;
+      final sizeHint = await file.length();
+      if (sizeHint != null && sizeHint > _maxAttachmentBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Arquivo excede o limite de 15 MB.'),
+            ),
+          );
+        }
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > _maxAttachmentBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Arquivo excede o limite de 15 MB.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      setState(() => _uploadingAttachment = true);
+      final mimeType = _inferMimeType(file.name);
+      final isImage = imagesOnly || _isImageMimeOrExt(file.name, mimeType);
+      final uploaded = await ref.read(boardsRepositoryProvider).uploadAttachment(
+            boardId: widget.boardId,
+            cardId: card.id,
+            fileName: file.name,
+            bytes: bytes,
+            mimeType: mimeType,
+            isImage: isImage,
+          );
+
+      ref.invalidate(boardDetailProvider(widget.boardId));
+      ref.invalidate(dailyFocusPlanProvider);
+
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Anexo "${uploaded.fileName}" enviado.'),
+            action: (uploaded.isImage && card.coverAttachmentId == null)
+                ? SnackBarAction(
+                    label: 'Usar como capa',
+                    onPressed: () async {
+                      await container
+                          .read(boardsRepositoryProvider)
+                          .setCardCover(
+                            cardId: card.id,
+                            attachmentId: uploaded.id,
+                          );
+                      container.invalidate(boardDetailProvider(widget.boardId));
+                    },
+                  )
+                : null,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao enviar anexo: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
+  Widget _buildImagePreview(CardAttachment att, {BoxFit fit = BoxFit.cover}) {
+    if (att.localBytes != null) {
+      return Image.memory(att.localBytes!, fit: fit);
+    }
+    if (att.signedUrl != null && att.signedUrl!.isNotEmpty) {
+      return Image.network(
+        att.signedUrl!,
+        fit: fit,
+        errorBuilder: (_, _, _) => const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white70),
+        ),
+      );
+    }
+    return const Center(
+      child: Icon(Icons.image_outlined, color: Colors.white70),
     );
   }
 
@@ -280,17 +350,14 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
         final canEdit = detail.board.canEdit;
         final text = Theme.of(context).textTheme;
         final nextStep = currentCard.nextStep;
-        final attachments =
-            ref.watch(_cardAttachmentsProvider)[currentCard.id] ?? const [];
-        final cover = ref.watch(_cardCoverProvider)[currentCard.id];
+        final attachments = currentCard.attachments;
+        final cover = currentCard.coverAttachment;
 
-        // Barra de vida (HP) da tarefa: passos restantes / total (100% se sem checklist)
+        // Barra de vida (HP) híbrida: Checklist + Pomodoros concluídos
         final totalSteps = currentCard.checklist.length;
         final doneSteps = currentCard.completedChecklistCount;
-        final hpRatio = currentCard.isCompleted
-            ? 0.0
-            : (totalSteps == 0 ? 1.0 : ((totalSteps - doneSteps) / totalSteps));
-        final hpPercent = (hpRatio * 100).round();
+        final hpRatio = currentCard.hpRatio;
+        final hpPercent = currentCard.hpPercent;
 
         return Scaffold(
           floatingActionButton: widget.fullscreenOverlay
@@ -359,81 +426,96 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                   children: [
                     if (cover != null) ...[
                       Container(
-                        height: 132,
+                        height: 164,
                         width: double.infinity,
                         margin: const EdgeInsets.only(bottom: 14),
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(20),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              cover.accent,
-                              AppColors.bg.withValues(alpha: 0.85),
-                            ],
-                          ),
+                          color: AppColors.bg,
                         ),
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black45,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.pill,
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Capa do projeto',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                            _buildImagePreview(cover),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.35),
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.65),
+                                  ],
                                 ),
-                                const Spacer(),
-                                if (canEdit)
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    tooltip: 'Remover capa',
-                                    onPressed: () => ref
-                                        .read(_cardCoverProvider.notifier)
-                                        .setCover(currentCard.id, null),
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                  ),
-                              ],
+                              ),
                             ),
-                            const Spacer(),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.image_outlined,
-                                  color: Colors.white70,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    cover.name,
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black54,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Capa do projeto',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      if (canEdit)
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          tooltip: 'Remover capa',
+                                          onPressed: () async {
+                                            await ref
+                                                .read(boardsRepositoryProvider)
+                                                .setCardCover(
+                                                  cardId: currentCard.id,
+                                                  attachmentId: null,
+                                                );
+                                            ref.invalidate(
+                                              boardDetailProvider(
+                                                widget.boardId,
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            color: Colors.white,
+                                            size: 18,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    cover.fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -485,17 +567,23 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    // Barra de vida (HP) da tarefa
+                    // Barra de vida (HP) híbrida da tarefa (Checklist + Pomodoros)
                     Row(
                       children: [
-                        Text(
-                          'HP da tarefa',
-                          style: text.labelSmall?.copyWith(
-                            color: AppColors.textOnCard.withValues(alpha: 0.72),
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            'HP da tarefa · ${currentCard.hpSummaryLabel}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.labelSmall?.copyWith(
+                              color: AppColors.textOnCard.withValues(
+                                alpha: 0.78,
+                              ),
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Text(
                           '$hpPercent%',
                           style: text.labelSmall?.copyWith(
@@ -893,19 +981,33 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
 
                     const SizedBox(height: 24),
 
-                    // Seção de Anexos (imagens/arquivos + opção de capa)
+                    // Seção de Anexos (upload real no Storage + opção de capa)
                     Row(
                       children: [
                         Expanded(
                           child: Text('Anexos', style: text.titleLarge),
                         ),
                         if (canEdit)
-                          TextButton.icon(
-                            onPressed: () =>
-                                _showAddAttachmentSheet(currentCard),
-                            icon: const Icon(Icons.attach_file_rounded, size: 18),
-                            label: const Text('Anexar'),
-                          ),
+                          _uploadingAttachment
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                              : TextButton.icon(
+                                  onPressed: () =>
+                                      _showAddAttachmentSheet(currentCard),
+                                  icon: const Icon(
+                                    Icons.attach_file_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Anexar'),
+                                ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -925,57 +1027,67 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: ListTile(
-                            leading: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: att.accent.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                att.isImage
-                                    ? Icons.image_outlined
-                                    : Icons.insert_drive_file_outlined,
-                                color: att.accent,
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: att.isImage
+                                    ? _buildImagePreview(att)
+                                    : Container(
+                                        color: AppColors.surfaceHigh,
+                                        child: const Icon(
+                                          Icons.insert_drive_file_outlined,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
                               ),
                             ),
-                            title: Text(att.name),
-                            subtitle: att.isImage
-                                ? Text(
-                                    cover?.id == att.id
-                                        ? 'Capa ativa (visível ao abrir o card)'
-                                        : 'Toque para usar como capa',
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  )
-                                : null,
+                            title: Text(
+                              att.fileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              att.isImage
+                                  ? (cover?.id == att.id
+                                        ? '${att.formattedSize} · Capa ativa (visível ao abrir)'
+                                        : '${att.formattedSize} · Toque para usar como capa')
+                                  : att.formattedSize,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
                             onTap: (canEdit && att.isImage)
-                                ? () => ref
-                                      .read(_cardCoverProvider.notifier)
-                                      .setCover(
-                                        currentCard.id,
-                                        cover?.id == att.id ? null : att,
-                                      )
+                                ? () async {
+                                    await ref
+                                        .read(boardsRepositoryProvider)
+                                        .setCardCover(
+                                          cardId: currentCard.id,
+                                          attachmentId: cover?.id == att.id
+                                              ? null
+                                              : att.id,
+                                        );
+                                    ref.invalidate(
+                                      boardDetailProvider(widget.boardId),
+                                    );
+                                  }
                                 : null,
                             trailing: canEdit
                                 ? IconButton(
+                                    tooltip: 'Remover anexo',
                                     icon: const Icon(
                                       Icons.close_rounded,
                                       size: 18,
                                     ),
-                                    onPressed: () {
-                                      if (cover?.id == att.id) {
-                                        ref
-                                            .read(_cardCoverProvider.notifier)
-                                            .setCover(currentCard.id, null);
-                                      }
-                                      ref
-                                          .read(
-                                            _cardAttachmentsProvider.notifier,
-                                          )
-                                          .remove(currentCard.id, att.id);
+                                    onPressed: () async {
+                                      await ref
+                                          .read(boardsRepositoryProvider)
+                                          .deleteAttachment(att);
+                                      ref.invalidate(
+                                        boardDetailProvider(widget.boardId),
+                                      );
                                     },
                                   )
                                 : null,
