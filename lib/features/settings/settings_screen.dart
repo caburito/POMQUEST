@@ -183,6 +183,61 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
+  String _reminderLabel(int minutes) {
+    if (minutes <= 0) return 'Desativado';
+    if (minutes == 60) return '1 hora antes da entrega';
+    if (minutes == 120) return '2 horas antes da entrega';
+    return '$minutes min antes da entrega';
+  }
+
+  Future<void> _showReminderPicker(
+    BuildContext context,
+    WidgetRef ref,
+    int currentMinutes,
+  ) async {
+    const options = [
+      (minutes: 0, label: 'Desativado'),
+      (minutes: 15, label: '15 min antes'),
+      (minutes: 30, label: '30 min antes'),
+      (minutes: 60, label: '1 hora antes (padrão)'),
+      (minutes: 120, label: '2 horas antes'),
+    ];
+
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Lembrete antes da entrega'),
+        children: [
+          for (final opt in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(opt.minutes),
+              child: Row(
+                children: [
+                  Icon(
+                    opt.minutes == currentMinutes
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: opt.minutes == currentMinutes
+                        ? AppColors.xp
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(opt.label),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (picked == null) return;
+    await ref.read(todayRepositoryProvider).setDeadlineReminderMinutes(picked);
+    ref.invalidate(userProfileProvider);
+    ref.invalidate(dailyFocusPlanProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
@@ -197,6 +252,10 @@ class SettingsScreen extends ConsumerWidget {
     final ritualEnabled = profileAsync.maybeWhen(
       data: (p) => p.dailyRitualEnabled,
       orElse: () => true,
+    );
+    final reminderMinutes = profileAsync.maybeWhen(
+      data: (p) => p.deadlineReminderMin,
+      orElse: () => 60,
     );
     final currentEmail = session?.user.email;
 
@@ -220,6 +279,21 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Text(pomoSummary),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => showPomodoroSettingsSheet(context),
+        ),
+        const SizedBox(height: 12),
+        ListTile(
+          tileColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          leading: const Icon(
+            Icons.notifications_active_outlined,
+            color: AppColors.urgencyLow,
+          ),
+          title: const Text('Lembrete de entrega'),
+          subtitle: Text(_reminderLabel(reminderMinutes)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _showReminderPicker(context, ref, reminderMinutes),
         ),
         const SizedBox(height: 12),
         SwitchListTile(

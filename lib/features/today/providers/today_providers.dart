@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_provider.dart';
 import '../../boards/providers/boards_providers.dart';
+import '../../reminders/deadline_reminder_service.dart';
 import '../data/today_repository.dart';
 import '../domain/daily_focus_selector.dart';
 import '../models/today_models.dart';
@@ -67,6 +70,15 @@ final dailyFocusPlanProvider = FutureProvider<DailyFocusPlan>((ref) async {
   final today = DateTime(now.year, now.month, now.day);
   final candidates = await repo.loadCandidates();
   final saved = await repo.loadSavedFocus(today);
+  final profile = await repo.loadProfile();
+
+  // Agenda/atualiza lembretes locais antes do horário de entrega (no-op na Web)
+  unawaited(
+    DeadlineReminderService.syncReminders(
+      items: candidates,
+      minutesBefore: profile.deadlineReminderMin,
+    ),
+  );
 
   return buildDailyFocusPlan(
     candidates: candidates,

@@ -19,8 +19,8 @@ Quero continuar meu projeto POMQUEST que está no meu GitHub: https://github.com
 Por favor:
 1. Verifique se Git, GitHub CLI (gh) e Flutter estão instalados aqui (se faltar algum, instale para mim e me dê o código de login do GitHub).
 2. Clone o repositório caburito/POMQUEST em uma pasta local e rode `flutter pub get`.
-3. Leia `docs/ESPECIFICACAO_MVP.md` e `README.md` para ver tudo que já concluímos (Fases 0, 1, 2, 3 e 4 + deploy automático no GitHub Pages).
-4. Suba o app localmente para conferirmos e vamos iniciar a Fase 5 (Offline no Android + lembretes de prazo).
+3. Leia `docs/ESPECIFICACAO_MVP.md` e `README.md` para ver tudo que já concluímos (Fases 0 a 5 + deploy automático no GitHub Pages).
+4. Suba o app localmente para conferirmos e vamos iniciar a Fase 6 (Polimento, logo definitivo, Google Login e build Android).
 ```
 
 3. Se o GitHub pedir login, ele vai mostrar um código de 8 letras — basta abrir https://github.com/login/device, colar o código e clicar em **Authorize**.

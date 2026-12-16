@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_provider.dart';
+import '../../offline/data/offline_boards_repository.dart';
+import '../../offline/providers/offline_providers.dart';
 import '../data/boards_repository.dart';
 import '../models/board_models.dart';
 
@@ -15,7 +17,22 @@ final boardsRepositoryProvider = Provider<BoardsRepository>((ref) {
   final isPreview = ref.watch(previewModeProvider);
 
   if (client != null && session != null && !isPreview) {
-    return SupabaseBoardsRepository(client);
+    final statusNotifier = ref.read(offlineSyncStatusProvider.notifier);
+    return OfflineResilientBoardsRepository(
+      remote: SupabaseBoardsRepository(client),
+      cache: ref.watch(offlineCacheStoreProvider),
+      onStatusChanged: ({
+        bool? isOffline,
+        int? pendingCount,
+        bool? isSyncing,
+        DateTime? lastSyncedAt,
+      }) => statusNotifier.update(
+        isOffline: isOffline,
+        pendingCount: pendingCount,
+        isSyncing: isSyncing,
+        lastSyncedAt: lastSyncedAt,
+      ),
+    );
   }
   return ref.watch(inMemoryBoardsRepoProvider);
 });

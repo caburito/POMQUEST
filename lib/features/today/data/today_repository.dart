@@ -9,6 +9,8 @@ abstract class TodayRepository {
   Future<UserProfileSummary> loadProfile();
   Future<List<XpEventEntry>> loadRecentXpEvents();
   Future<void> setDailyRitualEnabled(bool enabled);
+  Future<void> setDeadlineReminderMinutes(int minutes);
+  Future<int> claimDailyFocusBonus(DateTime day);
 
   Future<List<TodayTaskItem>> loadCandidates();
   Future<SavedDailyFocus?> loadSavedFocus(DateTime day);
@@ -51,6 +53,15 @@ class SupabaseTodayRepository implements TodayRepository {
 
   @override
   Future<void> setDailyRitualEnabled(bool enabled) async {
+    await _patchPref('daily_ritual_enabled', enabled);
+  }
+
+  @override
+  Future<void> setDeadlineReminderMinutes(int minutes) async {
+    await _patchPref('deadline_reminder_min', minutes);
+  }
+
+  Future<void> _patchPref(String key, Object value) async {
     final current = await _client
         .from('profiles')
         .select('prefs')
@@ -59,7 +70,7 @@ class SupabaseTodayRepository implements TodayRepository {
     final prefs = Map<String, dynamic>.from(
       (current['prefs'] as Map<String, dynamic>?) ?? const {},
     );
-    prefs['daily_ritual_enabled'] = enabled;
+    prefs[key] = value;
 
     await _client
         .from('profiles')
@@ -68,6 +79,19 @@ class SupabaseTodayRepository implements TodayRepository {
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', currentUserId);
+  }
+
+  @override
+  Future<int> claimDailyFocusBonus(DateTime day) async {
+    try {
+      final res = await _client.rpc(
+        'claim_daily_focus_bonus',
+        params: {'p_day': _formatDay(day)},
+      );
+      return (res as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   @override
@@ -204,6 +228,7 @@ class InMemoryTodayRepository implements TodayRepository {
   );
 
   final Map<String, SavedDailyFocus> _savedByDay = {};
+  final Set<String> _claimedBonusDays = {};
 
   @override
   String get currentUserId => 'preview-user';
@@ -218,6 +243,19 @@ class InMemoryTodayRepository implements TodayRepository {
   @override
   Future<void> setDailyRitualEnabled(bool enabled) async {
     _profile = _profile.copyWith(dailyRitualEnabled: enabled);
+  }
+
+  @override
+  Future<void> setDeadlineReminderMinutes(int minutes) async {
+    _profile = _profile.copyWith(deadlineReminderMin: minutes);
+  }
+
+  @override
+  Future<int> claimDailyFocusBonus(DateTime day) async {
+    final key = _dayKey(day);
+    if (!_claimedBonusDays.add(key)) return 0;
+    awardLocalXp(30, source: 'daily_bonus');
+    return 30;
   }
 
   void awardLocalXp(int amount, {String source = 'pomodoro'}) {

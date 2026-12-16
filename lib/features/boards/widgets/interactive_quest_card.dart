@@ -117,10 +117,27 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
     if (!mounted) return;
 
     final repo = ref.read(boardsRepositoryProvider);
+    final todayRepo = ref.read(todayRepositoryProvider);
+    final previousTopIds =
+        ref
+            .read(dailyFocusPlanProvider)
+            .asData
+            ?.value
+            .topThree
+            .map((e) => e.card.id)
+            .toList() ??
+        const <String>[];
+
     final result = await repo.setCardCompleted(
       cardId: widget.card.id,
       complete: true,
     );
+
+    // Se era a última tarefa restante das 3 urgências do dia, concede o bônus diário (+30 XP)
+    var bonusXp = 0;
+    if (previousTopIds.length == 1 && previousTopIds.first == widget.card.id) {
+      bonusXp = await todayRepo.claimDailyFocusBonus(DateTime.now());
+    }
 
     ref.invalidate(boardDetailProvider(widget.boardId));
     ref.invalidate(dailyFocusPlanProvider);
@@ -133,9 +150,12 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
     final container = ProviderScope.containerOf(context, listen: false);
     final boardId = widget.boardId;
     final cardId = widget.card.id;
-    final xpText = result.earnedXp > 0
-        ? '+${result.earnedXp} XP${result.isRaid ? ' (Raid ×1,5)' : ''}'
-        : 'Concluído';
+    final xpParts = <String>[
+      if (result.earnedXp > 0)
+        '+${result.earnedXp} XP${result.isRaid ? ' (Raid ×1,5)' : ''}',
+      if (bonusXp > 0) '+$bonusXp XP Bônus do dia!',
+    ];
+    final xpText = xpParts.isEmpty ? 'Concluído' : xpParts.join(' · ');
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

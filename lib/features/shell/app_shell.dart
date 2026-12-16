@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../offline/widgets/offline_status_banner.dart';
 import '../pomodoro/widgets/pomodoro_floating_button.dart';
 
 class AppShell extends StatelessWidget {
@@ -72,14 +73,30 @@ class AppShell extends StatelessWidget {
               ],
             ),
             const VerticalDivider(width: 1, color: AppColors.outline),
-            Expanded(child: SafeArea(child: navigationShell)),
+            Expanded(
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    const OfflineStatusBanner(),
+                    Expanded(child: navigationShell),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: SafeArea(child: navigationShell),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const OfflineStatusBanner(),
+            Expanded(child: navigationShell),
+          ],
+        ),
+      ),
       floatingActionButton: fab,
       bottomNavigationBar: NavigationBar(
         selectedIndex: navigationShell.currentIndex,
