@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -511,8 +512,27 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
       ],
     );
 
-    return Focus(
-      onKeyEvent: _handleKeyEvent,
+    final semanticLabel = [
+      widget.card.title,
+      widget.card.isRaid
+          ? 'Raid em grupo, XP multiplicado por 1,5'
+          : 'Urgência ${widget.card.urgency.label}',
+      if (isInCombat) 'Em combate com Pomodoro ativo',
+      if (widget.card.isCompleted) 'Concluído',
+    ].join(', ');
+
+    return Semantics(
+      label: semanticLabel,
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Abrir detalhes'): widget.onOpen,
+        const CustomSemanticsAction(label: 'Atacar com Pomodoro'):
+            _attackWithPomodoro,
+        if (widget.canEdit && !widget.card.isCompleted)
+          const CustomSemanticsAction(label: 'Concluir tarefa'):
+              _confirmAndDefeatCard,
+      },
+      child: Focus(
+        onKeyEvent: _handleKeyEvent,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
@@ -592,6 +612,7 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
           ),
         ),
       ),
+    ),
     );
   }
 }

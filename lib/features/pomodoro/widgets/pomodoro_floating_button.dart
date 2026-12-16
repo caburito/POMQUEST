@@ -23,66 +23,77 @@ class PomodoroFloatingButton extends ConsumerWidget {
       final session = view.session!;
       final clock = PomodoroSession.formatClock(view.remainingSeconds);
 
-      return Material(
-        color: session.phase.color,
-        elevation: 6,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        child: InkWell(
+      return Semantics(
+        button: true,
+        label:
+            '${session.phase.label}, restam $clock${session.isPaused ? ', pausado' : ''}. Toque para abrir controles do Pomodoro.',
+        child: Material(
+          color: session.phase.color,
+          elevation: 6,
           borderRadius: BorderRadius.circular(AppRadii.pill),
-          onTap: () => showPomodoroSheet(context),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: 1.0 - view.progress,
-                        strokeWidth: 2.8,
-                        backgroundColor: AppColors.textOnCard.withValues(
-                          alpha: 0.2,
-                        ),
-                        color: AppColors.textOnCard,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            onTap: () => showPomodoroSheet(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            value: 1.0 - view.progress,
+                            strokeWidth: 2.8,
+                            backgroundColor: AppColors.textOnCard.withValues(
+                              alpha: 0.2,
+                            ),
+                            color: AppColors.textOnCard,
+                          ),
+                          Icon(
+                            session.phase.icon,
+                            size: 13,
+                            color: AppColors.textOnCard,
+                          ),
+                        ],
                       ),
-                      Icon(
-                        session.phase.icon,
-                        size: 13,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      clock,
+                      style: const TextStyle(
                         color: AppColors.textOnCard,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      tooltip: session.isPaused ? 'Retomar' : 'Pausar',
+                      onPressed: () => ref
+                          .read(pomodoroControllerProvider.notifier)
+                          .togglePauseResume(),
+                      icon: Icon(
+                        session.isPaused
+                            ? Icons.play_arrow_rounded
+                            : Icons.pause_rounded,
+                        color: AppColors.textOnCard,
+                        size: 22,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  clock,
-                  style: const TextStyle(
-                    color: AppColors.textOnCard,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: session.isPaused ? 'Retomar' : 'Pausar',
-                  onPressed: () => ref
-                      .read(pomodoroControllerProvider.notifier)
-                      .togglePauseResume(),
-                  icon: Icon(
-                    session.isPaused
-                        ? Icons.play_arrow_rounded
-                        : Icons.pause_rounded,
-                    color: AppColors.textOnCard,
-                    size: 22,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
