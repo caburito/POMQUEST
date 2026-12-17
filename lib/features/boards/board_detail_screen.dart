@@ -458,7 +458,7 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
                             canEdit: board.canEdit,
                             availableLists: lists,
                             onOpen: open,
-                            child: QuestCardTile(card: card, onTap: open),
+                            child: QuestCardTile(card: card),
                           );
                           if (!board.canEdit) return interactive;
                           return Draggable<QuestCard>(
@@ -559,12 +559,7 @@ class _BoardDetailScreenState extends ConsumerState<BoardDetailScreen> {
                         onOpen: () => context.push(
                           '/boards/${board.id}/cards/${card.id}',
                         ),
-                        child: QuestCardTile(
-                          card: card,
-                          onTap: () => context.push(
-                            '/boards/${board.id}/cards/${card.id}',
-                          ),
-                        ),
+                        child: QuestCardTile(card: card),
                       ),
                       const SizedBox(height: 12),
                     ],

@@ -12,6 +12,7 @@ import '../../pomodoro/providers/pomodoro_providers.dart';
 import '../../today/providers/today_providers.dart';
 import '../models/board_models.dart';
 import '../providers/boards_providers.dart';
+import 'card_delete_flow.dart';
 import 'liquid_card_expand_route.dart';
 
 /// Envolve um card com todos os gestos, acessibilidade, hover/atalhos Web e a
@@ -47,6 +48,7 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
   bool _playingBossHit = false;
   int _floatingXp = 0;
   bool _floatingIsRaid = false;
+  double _dragTilt = 0.0;
 
   @override
   void initState() {
@@ -216,14 +218,47 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
     );
   }
 
+  Future<void> _archiveCard() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = ref.read(boardsRepositoryProvider);
+    final cardId = widget.card.id;
+    final boardId = widget.boardId;
+    final title = widget.card.title;
+
+    await repo.setCardCompleted(cardId: cardId, complete: true);
+    ref.invalidate(boardDetailProvider(boardId));
+    ref.invalidate(dailyFocusPlanProvider);
+    ref.invalidate(jobStatsProvider);
+    ref.invalidate(userProfileProvider);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Cartão "$title" arquivado.'),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () async {
+            await container
+                .read(boardsRepositoryProvider)
+                .setCardCompleted(cardId: cardId, complete: false);
+            container.invalidate(boardDetailProvider(boardId));
+            container.invalidate(dailyFocusPlanProvider);
+            container.invalidate(jobStatsProvider);
+            container.invalidate(userProfileProvider);
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _showQuickMenu() async {
-    try {
-      await HapticFeedback.selectionClick();
-    } catch (_) {}
+    HapticFeedback.selectionClick();
     if (!mounted) return;
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
@@ -245,6 +280,29 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
                 ),
               ),
               const Divider(color: AppColors.outline),
+              ListTile(
+                leading: const Icon(
+                  Icons.open_in_full_rounded,
+                  color: AppColors.editorialLight,
+                ),
+                title: const Text('Abrir cartão'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openLiquidFullscreen();
+                },
+              ),
+              if (widget.canEdit && !widget.card.isCompleted)
+                ListTile(
+                  leading: const Icon(
+                    Icons.archive_outlined,
+                    color: AppColors.editorialYellow,
+                  ),
+                  title: const Text('Arquivar cartão'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _archiveCard();
+                  },
+                ),
               if (widget.canEdit && !widget.card.isCompleted)
                 ListTile(
                   leading: const Icon(
@@ -268,14 +326,6 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
                   _attackWithPomodoro();
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined, color: AppColors.xp),
-                title: const Text('Abrir / Editar detalhes'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  widget.onOpen();
-                },
-              ),
               if (widget.canEdit && widget.availableLists.length > 1)
                 ListTile(
                   leading: const Icon(Icons.drive_file_move_outline),
@@ -283,6 +333,26 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _showMoveColumnDialog();
+                  },
+                ),
+              if (widget.canEdit)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.danger,
+                  ),
+                  title: const Text(
+                    'Deletar cartão',
+                    style: TextStyle(color: AppColors.danger),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    confirmAndScheduleCardDeletion(
+                      context: context,
+                      ref: ref,
+                      card: widget.card,
+                      boardId: widget.boardId,
+                    );
                   },
                 ),
             ],
@@ -512,12 +582,20 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
       if (widget.card.isCompleted) 'Concluído',
     ].join(', ');
 
-    final isMobileViewport = MediaQuery.sizeOf(context).width < 840;
+    final isPendingDelete = ref.watch(
+      pendingDeletedCardIdsProvider.select(
+        (ids) => ids.contains(widget.card.id),
+      ),
+    );
+    if (isPendingDelete) return const SizedBox.shrink();
+
+    final calmMode = ref.watch(calmModeProvider);
 
     return Semantics(
       label: semanticLabel,
       customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Abrir detalhes'): widget.onOpen,
+        const CustomSemanticsAction(label: 'Abrir detalhes'):
+            _openLiquidFullscreen,
         const CustomSemanticsAction(label: 'Atacar com Pomodoro'):
             _attackWithPomodoro,
         if (widget.canEdit && !widget.card.isCompleted)
@@ -532,81 +610,105 @@ class _InteractiveQuestCardState extends ConsumerState<InteractiveQuestCard>
           child: KeyedSubtree(
             key: _cardKey,
             child: GestureDetector(
-              // No mobile, clicar e segurar expande o card em tela cheia com animação líquida.
-              // No desktop/web, segurar abre o menu rápido de ações.
-              onLongPress: isMobileViewport
-                  ? _openLiquidFullscreen
-                  : _showQuickMenu,
+              behavior: HitTestBehavior.opaque,
+              // Toque simples: abre com animação líquida radial do centro até a tela cheia.
+              onTap: _openLiquidFullscreen,
+              // Segurar: abre menu extra (Abrir, Arquivar, Deletar, Pomodoro, Concluir).
+              onLongPress: _showQuickMenu,
               child: Dismissible(
-              key: ValueKey('swipe-${widget.card.id}'),
-              direction: widget.canEdit && !widget.card.isCompleted
-                  ? DismissDirection.horizontal
-                  : DismissDirection.endToStart,
-              confirmDismiss: (direction) async {
-                if (direction == DismissDirection.startToEnd) {
-                  await _confirmAndDefeatCard();
-                } else {
-                  await _attackWithPomodoro();
-                }
-                // Nunca remove o widget abruptamente: o estado do provider atualiza após a animação
-                return false;
-              },
-              background: Container(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                decoration: BoxDecoration(
-                  color: AppColors.urgencyLow,
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.textOnCard,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Concluir · +$_expectedXp XP',
-                      style: const TextStyle(
+                key: ValueKey('swipe-${widget.card.id}'),
+                direction: widget.canEdit && !widget.card.isCompleted
+                    ? DismissDirection.horizontal
+                    : DismissDirection.endToStart,
+                onUpdate: (details) {
+                  if (calmMode) return;
+                  final target = details.progress <= 0.005
+                      ? 0.0
+                      : (details.direction == DismissDirection.startToEnd
+                            ? (details.progress * 0.16).clamp(0.0, 0.09)
+                            : -(details.progress * 0.16).clamp(0.0, 0.09));
+                  if ((target - _dragTilt).abs() > 0.002) {
+                    setState(() => _dragTilt = target);
+                  }
+                },
+                confirmDismiss: (direction) async {
+                  if (_dragTilt != 0.0 && mounted) {
+                    setState(() => _dragTilt = 0.0);
+                  }
+                  if (direction == DismissDirection.startToEnd) {
+                    await _confirmAndDefeatCard();
+                  } else {
+                    await _attackWithPomodoro();
+                  }
+                  // Nunca remove o widget abruptamente: o estado do provider atualiza após a animação
+                  return false;
+                },
+                background: Container(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: AppColors.urgencyLow,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
                         color: AppColors.textOnCard,
-                        fontWeight: FontWeight.w800,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        'Concluir · +$_expectedXp XP',
+                        style: const TextStyle(
+                          color: AppColors.textOnCard,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                secondaryBackground: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: AppColors.urgencyHigh,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Atacar · Pomodoro',
+                        style: TextStyle(
+                          color: AppColors.textOnCard,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        color: AppColors.textOnCard,
+                      ),
+                    ],
+                  ),
+                ),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: _dragTilt),
+                  duration: const Duration(milliseconds: 110),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, angle, child) => Transform.rotate(
+                    angle: angle,
+                    alignment: Alignment.center,
+                    child: child,
+                  ),
+                  child: content,
                 ),
               ),
-              secondaryBackground: Container(
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                decoration: BoxDecoration(
-                  color: AppColors.urgencyHigh,
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Atacar · Pomodoro',
-                      style: TextStyle(
-                        color: AppColors.textOnCard,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    Icon(
-                      Icons.local_fire_department_rounded,
-                      color: AppColors.textOnCard,
-                    ),
-                  ],
-                ),
-              ),
-              child: content,
             ),
           ),
         ),
       ),
-    ),
     );
   }
 }

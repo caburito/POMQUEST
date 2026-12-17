@@ -115,21 +115,16 @@ class _BoardsScreenState extends ConsumerState<BoardsScreen> {
         card: card,
         boardId: item.boardId,
         onOpen: openCard,
-        child: Material(
-          color: card.cardColor,
-          borderRadius: BorderRadius.circular(28),
-          child: InkWell(
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: card.cardColor,
             borderRadius: BorderRadius.circular(28),
-            onTap: openCard,
-            child: Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                border: isInCombat
-                    ? Border.all(color: AppColors.editorialLight, width: 2.2)
-                    : null,
-              ),
-              child: Column(
+            border: isInCombat
+                ? Border.all(color: AppColors.editorialLight, width: 2.2)
+                : null,
+          ),
+          child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
@@ -222,8 +217,6 @@ class _BoardsScreenState extends ConsumerState<BoardsScreen> {
                 ],
               ),
             ),
-          ),
-        ),
       ),
     );
   }

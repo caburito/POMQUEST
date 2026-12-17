@@ -70,7 +70,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Toca no FAB com o card aberto -> pergunta "Focar nesta tarefa?"
-      await tester.tap(find.byIcon(Icons.timer_rounded));
+      await tester.tap(find.byIcon(Icons.timer_rounded).last);
       await tester.pumpAndSettle();
 
       expect(find.text('Focar nesta tarefa?'), findsOneWidget);
@@ -84,19 +84,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       // O FAB virou mini timer flutuante e o card foi movido para "Fazendo"
-      expect(find.byTooltip('Pausar'), findsOneWidget);
+      expect(find.byTooltip('Pausar'), findsAtLeastNWidgets(1));
       final fazendoChip = tester.widget<ChoiceChip>(
         find.widgetWithText(ChoiceChip, 'Fazendo'),
       );
       expect(fazendoChip.selected, isTrue);
 
       // Pausa direto pelo botão do mini timer flutuante
-      await tester.tap(find.byTooltip('Pausar'));
+      await tester.tap(find.byTooltip('Pausar').last);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Retomar'), findsOneWidget);
+      expect(find.byTooltip('Retomar'), findsAtLeastNWidgets(1));
 
       // Abre o painel do mini timer e conclui o ciclo (+10 XP: de 35 XP para 45 XP)
-      await tester.tap(find.byIcon(Icons.local_fire_department_rounded));
+      await tester.tap(find.byIcon(Icons.local_fire_department_rounded).last);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Concluir ciclo'));

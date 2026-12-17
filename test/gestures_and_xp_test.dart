@@ -90,7 +90,7 @@ void main() {
   );
 
   testWidgets(
-    'no mobile, segurar no card abre tela cheia com animação líquida radial, HP e anexos',
+    'toque simples abre líquido, segurar abre menu extra e deletar tem confirmação + barra de contagem com Desfazer ação',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -111,7 +111,33 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Tarefas'));
       await tester.pumpAndSettle();
 
+      // 1) Segurar no card abre menu extra (Abrir, Arquivar, Deletar)
       await tester.longPress(find.text('Responder e-mail do orientador'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Abrir cartão'), findsOneWidget);
+      expect(find.text('Arquivar cartão'), findsOneWidget);
+      expect(find.text('Deletar cartão'), findsOneWidget);
+
+      // 2) Deletar exige confirmação e depois exibe barra superior com contagem e "Desfazer ação"
+      await tester.tap(find.text('Deletar cartão'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Excluir cartão?'), findsOneWidget);
+      await tester.tap(find.text('Excluir'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Desfazer ação'), findsOneWidget);
+      expect(find.text('Responder e-mail do orientador'), findsNothing);
+
+      // Clicar em "Desfazer ação" restaura o cartão intacto
+      await tester.tap(find.text('Desfazer ação'));
+      await tester.pumpAndSettle();
+      expect(find.text('Responder e-mail do orientador'), findsOneWidget);
+
+      // 3) Toque simples no card abre tela cheia com animação líquida radial
+      await tester.tap(find.text('Responder e-mail do orientador'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('HP da tarefa'), findsOneWidget);

@@ -8,14 +8,14 @@ class TodayFocusCardTile extends StatelessWidget {
   const TodayFocusCardTile({
     required this.item,
     required this.today,
-    required this.onTap,
+    this.onTap,
     this.rank,
     super.key,
   });
 
   final TodayTaskItem item;
   final DateTime today;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final int? rank;
 
   String? _formatDue() {

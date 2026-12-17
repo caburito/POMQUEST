@@ -7,12 +7,12 @@ import '../models/board_models.dart';
 class QuestCardTile extends StatelessWidget {
   const QuestCardTile({
     required this.card,
-    required this.onTap,
+    this.onTap,
     super.key,
   });
 
   final QuestCard card;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   String? _formatDue() {
     final d = card.dueDate;

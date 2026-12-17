@@ -369,9 +369,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     child: TodayFocusCardTile(
                       item: item,
                       today: today,
-                      onTap: () => context.push(
-                        '/boards/${item.boardId}/cards/${item.card.id}',
-                      ),
                     ),
                   ),
                 ),

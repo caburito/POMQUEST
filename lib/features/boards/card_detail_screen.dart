@@ -10,6 +10,7 @@ import '../pomodoro/widgets/pomodoro_floating_button.dart';
 import '../today/providers/today_providers.dart';
 import 'models/board_models.dart';
 import 'providers/boards_providers.dart';
+import 'widgets/card_delete_flow.dart';
 
 const _maxAttachmentBytes = 15 * 1024 * 1024; // 15 MB
 
@@ -396,31 +397,15 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                 IconButton(
                   tooltip: 'Excluir card',
                   onPressed: () async {
-                    final confirm = await showDialog<bool>(
+                    final scheduled = await confirmAndScheduleCardDeletion(
                       context: context,
-                      builder: (ctx) => AlertDialog(
-                        backgroundColor: AppColors.surface,
-                        title: const Text('Excluir card?'),
-                        content: const Text('Essa ação não pode ser desfeita.'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancelar'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text('Excluir'),
-                          ),
-                        ],
-                      ),
+                      ref: ref,
+                      card: currentCard,
+                      boardId: widget.boardId,
                     );
-                    if (confirm != true) return;
-                    await ref
-                        .read(boardsRepositoryProvider)
-                        .deleteCard(currentCard.id);
-                    ref.invalidate(boardDetailProvider(widget.boardId));
-                    ref.invalidate(dailyFocusPlanProvider);
-                    if (context.mounted) Navigator.of(context).pop();
+                    if (scheduled && context.mounted) {
+                      Navigator.of(context).pop();
+                    }
                   },
                   icon: const Icon(Icons.delete_outline_rounded),
                 ),
